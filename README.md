@@ -2,4 +2,53 @@
 
 A camera-free doorway sensor. Two ESP32 boards sit on either side of a doorway and exchange Wi-Fi packets. A person walking through changes the radio channel between them; the receiving board reads the change from Wi-Fi Channel State Information (CSI), flashes an LED and, when armed, sends a phone notification.
 
-Written in Rust (`std` on ESP-IDF) as a learning project. Work in progress.
+Written in C on ESP-IDF v5.4.1 as a learning project. Work in progress: today both boards boot and blink.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `main/` | firmware entry point; `node_a.c` (beacon sender) and `node_b.c` (CSI sensor) |
+| `components/gb_core/` | portable detection logic, no ESP-IDF includes, unit-tested on the PC |
+| `tests/host/` | host unit tests (gcc + CMake + [Unity](https://github.com/ThrowTheSwitch/Unity), a git submodule) |
+| `hil/` | hardware-in-the-loop tests run on the test rig |
+| `tools/idf.ps1` | build/flash wrapper for Windows |
+| `.github/workflows/ci.yml` | CI: build + host tests on GitHub, then HIL tests on the rig |
+
+One project builds two roles. The role is picked at build time (`GB_ROLE=node-a` or `node-b`); each role gets its own build folder and `sdkconfig`.
+
+## Build and flash (Windows)
+
+Needs ESP-IDF v5.4.1 installed in `C:\Espressif`.
+
+```powershell
+powershell -File tools/idf.ps1 -Role node-a build
+powershell -File tools/idf.ps1 -Role node-b build
+powershell -File tools/idf.ps1 -Role node-a -Port COM5 flash monitor
+```
+
+The wrapper sets up ESP-IDF, so it also works from Git Bash.
+
+Wi-Fi and phone-alert settings stay out of git: copy `sdkconfig.defaults.local.example` to `sdkconfig.defaults.local` and fill it in.
+
+## Host unit tests
+
+```sh
+git submodule update --init
+cmake -S tests/host -B build/host
+cmake --build build/host
+ctest --test-dir build/host --output-on-failure
+```
+
+## Test rig (HIL)
+
+A Raspberry Pi with both boards on its USB ports runs `hil/` after every push: GitHub builds the firmware, then the Pi flashes both boards and checks their serial output. The Pi resets and controls the boards through the USB-serial lines, with no extra wiring.
+
+| Pi USB port | Device name | Role |
+|---|---|---|
+| 1.4 | `/dev/gb-node-a` | node-a (beacon sender) |
+| 1.5 | `/dev/gb-node-b` | node-b (CSI sensor) |
+
+On the Pi, by hand: `pytest hil/ --fw <folder with fw-node-a/ and fw-node-b/>`, or `--no-flash` to test what is already on the boards.
+
+Pull requests never run on the rig; only pushes to this repository and manual runs do.

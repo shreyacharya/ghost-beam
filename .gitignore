@@ -1,0 +1,7 @@
+target/
+cfg.toml
+*.log
+bench/
+tools/.venv/
+__pycache__/
+.embuild/

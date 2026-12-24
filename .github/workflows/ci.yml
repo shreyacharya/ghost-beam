@@ -20,6 +20,8 @@ jobs:
       - name: Host unit tests
         shell: bash
         run: |
+          git config --global --add safe.directory '*'
+          . "$IDF_PATH/export.sh" > /dev/null   # puts cmake on PATH
           command -v gcc > /dev/null || (apt-get update -qq && apt-get install -y -qq gcc libc6-dev > /dev/null)
           cmake -S tests/host -B build/host
           cmake --build build/host
@@ -28,7 +30,6 @@ jobs:
       - name: Build node-a and node-b
         shell: bash
         run: |
-          git config --global --add safe.directory '*'
           . "$IDF_PATH/export.sh" > /dev/null
           for role in node-a node-b; do
             idf.py -B "build/$role" -D SDKCONFIG="$PWD/build/$role/sdkconfig" \

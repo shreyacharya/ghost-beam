@@ -28,3 +28,8 @@ add_unity_test(test_csi
 add_unity_test(test_calib
     SOURCES ${GB_CORE}/src/gb_calib.c ${GB_CORE}/src/gb_params.c ${GB_CORE}/src/gb_csi.c
     INCLUDES ${GB_CORE}/include)
+set(GB_DET_SRCS ${GB_CORE}/src/gb_detector.c ${GB_CORE}/src/gb_calib.c ${GB_CORE}/src/gb_params.c ${GB_CORE}/src/gb_csi.c)
+add_unity_test(test_detector SOURCES ${GB_DET_SRCS} INCLUDES ${GB_CORE}/include)
+add_unity_test(test_arming SOURCES ${GB_CORE}/src/gb_arming.c INCLUDES ${GB_CORE}/include)
+add_unity_test(test_policy SOURCES ${GB_CORE}/src/gb_policy.c INCLUDES ${GB_CORE}/include)
+add_unity_test(test_csvline SOURCES ${GB_CORE}/src/gb_csvline.c ${GB_DET_SRCS} INCLUDES ${GB_CORE}/include)

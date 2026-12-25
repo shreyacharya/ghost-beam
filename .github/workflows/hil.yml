@@ -87,7 +87,7 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       # Test code from the same commit as the firmware.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ steps.fw.outputs.sha || github.sha }}
 

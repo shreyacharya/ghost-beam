@@ -32,8 +32,12 @@ static void test_csv_line_format(void)
 static void test_csv_parse_raw(void)
 {
     char line[1024];
-    int pos = snprintf(line, sizeof line, "12.345,CSV,raw,987654,4321,-61");
-    for (int i = 0; i < 64; i++) pos += snprintf(line + pos, sizeof line - (size_t)pos, ",%d.5", i);
+    size_t pos = (size_t)snprintf(line, sizeof line, "12.345,CSV,raw,987654,4321,-61");
+    for (int i = 0; i < 64; i++) {
+        const int n = snprintf(line + pos, sizeof line - pos, ",%d.5", i);
+        TEST_ASSERT_TRUE(n > 0 && (size_t)n < sizeof line - pos); /* never step past the buffer */
+        pos += (size_t)n;
+    }
     gb_meas_t m;
     TEST_ASSERT_TRUE(gb_csv_parse_raw(line, &m));
     TEST_ASSERT_EQUAL_UINT64(987654, m.t_ms);

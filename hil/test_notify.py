@@ -34,11 +34,18 @@ def wait_notice(title: str, since: float, timeout: float) -> float:
     raise AssertionError(f"no '{title}' notice within {timeout} s; got {notices(since)}")
 
 
+def wait_ready(node_b) -> None:
+    """Call after `wifi: connected` has matched. A join slower than the firmware's 15 s wait prints
+    `node-b ready` first, behind expect's cursor, so look there before waiting for it."""
+    if not node_b.seen(r"node-b ready"):
+        node_b.expect(r"node-b ready", timeout=10)
+
+
 def boot_b(node_b) -> bool:
     node_b.reset()
     armed = node_b.expect(r"boot: armed=([01])", timeout=5).group(1) == "1"
     node_b.expect(r"wifi: connected ch=\d+", timeout=20)
-    node_b.expect(r"node-b ready", timeout=10)
+    wait_ready(node_b)
     return armed
 
 
@@ -80,7 +87,7 @@ def test_reset_joins_wifi_quickly(node_b, record_property):
         node_b.reset()
         node_b.expect(r"wifi: connected ch=\d+", timeout=20)
         joins.append(round(time.monotonic() - t0, 1))
-        node_b.expect(r"node-b ready", timeout=10)
+        wait_ready(node_b)
     record_property("wifi_join_max_s", max(joins))
     assert max(joins) <= 12, f"seconds from reset to wifi: connected: {joins}"
 

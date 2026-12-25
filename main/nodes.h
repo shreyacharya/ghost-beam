@@ -4,5 +4,6 @@
 void node_a_run(void);
 void node_b_run(void);
 
-/* Blink CONFIG_GB_LED_GPIO at 1 Hz forever. */
-void blink_forever(void);
+/* Status LED on CONFIG_GB_LED_GPIO. */
+void led_init(void);
+void led_toggle(void);

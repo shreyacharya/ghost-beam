@@ -23,3 +23,10 @@ uint32_t gb_join_on_fail(gb_join_t *j, bool was_connected, unsigned *fast_try)
 }
 
 void gb_join_on_ip(gb_join_t *j) { gb_join_init(j); }
+
+uint8_t gb_join_scan_channel(uint8_t saved, bool hint_dropped)
+{
+    return !hint_dropped && saved <= GB_JOIN_MAX_CHANNEL ? saved : 0;
+}
+
+bool gb_join_drop_hint(int reason) { return reason == GB_JOIN_REASON_NO_AP; }

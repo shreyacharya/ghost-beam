@@ -60,29 +60,12 @@ jobs:
           name: fw-node-b
           path: fw/fw-node-b
 
-  # Runs on the Raspberry Pi test rig. Never for pull requests (forks included):
-  # only pushes to this repo and manual runs reach the self-hosted runner.
+  # Board tests on the Raspberry Pi rig (steps live in hil.yml). Never for pull requests
+  # (forks included): only pushes to this repo and manual runs reach the self-hosted runner.
   hil:
     needs: build
     if: github.repository == 'shreyacharya/ghost-beam' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    runs-on: [self-hosted, ghost-beam-hil]
-    concurrency:
-      group: hil
-      cancel-in-progress: false
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: fw-*
-          path: fw
-
-      - name: HIL tests
-        run: /opt/hil/venv/bin/pytest hil/ -m "not slow" --fw fw --results hil-results --junitxml=hil-results/junit.xml
-
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: hil-results
-          path: hil-results
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/hil.yml

@@ -19,3 +19,9 @@ function(add_unity_test name)
 endfunction()
 
 add_unity_test(test_smoke)
+add_unity_test(test_frame
+    SOURCES ${GB_CORE}/src/gb_frame.c
+    INCLUDES ${GB_CORE}/include)
+add_unity_test(test_csi
+    SOURCES ${GB_CORE}/src/gb_csi.c
+    INCLUDES ${GB_CORE}/include)

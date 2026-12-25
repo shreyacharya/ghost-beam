@@ -91,7 +91,7 @@ build/host/gb_replay raw-2026-12-26.csv        # optional 2nd argument: another 
 
 Wi-Fi and phone-alert settings stay out of git: copy `sdkconfig.defaults.local.example` to `sdkconfig.defaults.local`, fill in a 2.4 GHz network and a long random ntfy topic, delete `build/node-b/sdkconfig` so the new defaults apply, rebuild and flash node-b. Install the ntfy app and subscribe to the same topic. With no SSID or topic, node-b runs LED-only.
 
-node-b joins the router and the beacon link follows the router's channel: node-a notices missing ACKs and searches channels 1-13 (`chan: <n>` in its log). If the router goes away, node-b retries after 30 s, 60 s, 120 s, then every 5 min; the detector keeps its baseline while node-b scans for the router, and over any beacon gap shorter than 10 s.
+node-b joins the router and the beacon link follows the router's channel: node-a notices missing ACKs and searches channels 1-13 (`chan: <n>` in its log). A refused join is retried every 2 s, up to 5 times, on the last channel that worked (saved in flash), so a reset is back online in about 5 s. If the router goes away, node-b retries after 30 s, 60 s, 120 s, then every 5 min; the detector keeps its baseline while node-b scans for the router, and over any beacon gap shorter than 10 s.
 
 | Notice | When |
 |---|---|
@@ -110,19 +110,20 @@ Every detection setting lives in `gb_params_default()` (`components/gb_core/src/
 
 ## Results
 
-From the test rig (boards about 1 m apart on a desk in an office, Wi-Fi on), CI runs 51735005145, 51739290166 and 51745527361:
+From the test rig (boards about 30 cm / 1 ft apart on a desk in an office, nothing between them, Wi-Fi on), CI runs 51735005145, 51739290166 and 51764909922:
 
 | Check | Result | Target |
 |---|---|---|
 | beacon link | 100 frames/s, 0 gaps, 0 queue drops | ≥ 95/s, < 1 % gaps |
-| calibration after reset | 10.0 – 14.1 s | ≤ 120 s |
+| calibration after reset | 10.0 – 18.6 s | ≤ 120 s |
 | fake crossing (`test perturb`) → `CROSSING` | 0.052 s, exactly one event | ≤ 0.3 s |
 | idle score on real office CSI (32 s) | p99 0.85, max 1.07 | threshold 3.0 |
 | 2 min idle | no events | none |
-| link lost after node-a stops | 2.06 s | ≤ 2.1 s |
+| link lost after node-a stops | 2.01 – 2.06 s | ≤ 2.1 s |
 | exit delay | 29.8 s | 30 s |
 | obstruction | 30.0 s, then cleared | 30 s |
-| notice reaches ntfy | sent when node-b shares the Pi's access point | ≤ 5 s |
+| crossing → notice at ntfy (rig's own server) | 1.14 s | ≤ 5 s |
+| Wi-Fi join after a reset | 4.6 s (worst of 3 resets) | ≤ 12 s |
 
 Still to measure with a person in a real doorway:
 
@@ -130,13 +131,13 @@ Still to measure with a person in a real doorway:
 |---|---|---|
 | real walk-throughs detected | pending | ≥ 19 / 20 |
 | false crossings per idle hour | pending (nightly rig run) | ≤ 1 |
-| crossing → phone | pending | ≤ 5 s |
+| crossing → phone, over the internet to ntfy.sh | pending | ≤ 5 s |
 
 ## Limitations and next steps
 
 - No direction: it tells that someone crossed, not which way.
 - One doorway per pair of boards; several doorways need several pairs.
-- Tested on a desk and with a simulated body (`test perturb`); thresholds are not yet tuned on real walk-throughs.
+- Tested only at about 30 cm on a desk, with a simulated body (`test perturb`); thresholds are not yet checked at a real doorway's 0.8–2 m or on real walk-throughs.
 - A router channel change triggers a fresh calibration (about 10 s blind).
 - If the Wi-Fi has several access points that cannot reach each other, notices only work from the one that reaches the ntfy server.
 

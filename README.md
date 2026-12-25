@@ -49,6 +49,17 @@ A Raspberry Pi with both boards on its USB ports runs `hil/` after every push: G
 | 1.4 | `/dev/gb-node-a` | node-a (beacon sender) |
 | 1.5 | `/dev/gb-node-b` | node-b (CSI sensor) |
 
-On the Pi, by hand: `pytest hil/ --fw <folder with fw-node-a/ and fw-node-b/>`, or `--no-flash` to test what is already on the boards.
+### Re-test the boards without rebuilding
+
+GitHub → **Actions → hil → Run workflow**:
+
+| Input | Meaning |
+|---|---|
+| branch | test the newest built firmware of this branch (test code from the same commit) |
+| tests | only tests matching this pytest `-k` filter, e.g. `node_a`; empty = all |
+| repeat | run 1–20 passes; the run page shows e.g. `7/10 passes` |
+| flash | on: flash the boards first (pass 1 only); off: test what is already on them |
+
+Or re-run only the `hil` job of an existing CI run. On the Pi by hand: `pytest hil/ --fw <folder with fw-node-a/ and fw-node-b/>`, or `--no-flash`.
 
 Pull requests never run on the rig; only pushes to this repository and manual runs do.

@@ -66,7 +66,23 @@ def ready(node_a, node_b):
 
 def test_boot_sends_sensor_started(node_b, ready, record_property):
     record_property("sensor_started_s", round(wait_notice("Sensor started", ready - 1, 30), 1))
-    assert node_b.expect(r"notify: sent Sensor started", timeout=5)
+    node_b.read_for(1)                       # the log line follows the server's reply
+    # The fixture's CALIBRATION_DONE wait has usually moved the cursor past this line already.
+    assert node_b.seen(r"notify: sent Sensor started"), "ntfy has the notice but node-b did not log it"
+
+
+def test_reset_joins_wifi_quickly(node_b, record_property):
+    """An access point that still holds node-b from before a reset refuses the first auth: the
+    fast join retries must get node-b on Wi-Fi well within the 15 s wait, every time."""
+    joins = []
+    for _ in range(3):
+        t0 = time.monotonic()
+        node_b.reset()
+        node_b.expect(r"wifi: connected ch=\d+", timeout=20)
+        joins.append(round(time.monotonic() - t0, 1))
+        node_b.expect(r"node-b ready", timeout=10)
+    record_property("wifi_join_max_s", max(joins))
+    assert max(joins) <= 12, f"seconds from reset to wifi: connected: {joins}"
 
 
 def test_armed_crossing_one_notice_per_30s(node_b, ready, record_property):

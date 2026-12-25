@@ -166,6 +166,11 @@ class Board:
                                      f"recent output:\n{self.text[-800:]}")
             self._pump()
 
+    def seen(self, pattern: str) -> bool:
+        """True if pattern is anywhere in the output since the last reset, before or after the cursor."""
+        self._pump()
+        return re.search(pattern, self.text) is not None
+
     def read_for(self, seconds: float) -> str:
         """Collect output for a fixed time; returns only what arrived in that time."""
         start = len(self.text)

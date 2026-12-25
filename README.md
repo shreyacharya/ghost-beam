@@ -2,7 +2,7 @@
 
 A camera-free doorway sensor. Two ESP32 boards sit on either side of a doorway and exchange Wi-Fi packets. A person walking through changes the radio channel between them; the receiving board reads the change from Wi-Fi Channel State Information (CSI), flashes an LED and, when armed, sends a phone notification.
 
-Written in C on ESP-IDF v5.4.1 as a learning project. Work in progress: today both boards boot and blink.
+Written in C on ESP-IDF v5.4.1 as a learning project. Work in progress: node-a beacons at 100 Hz over ESP-NOW and node-b streams raw CSI; detection comes next.
 
 ## Layout
 
@@ -27,7 +27,14 @@ powershell -File tools/idf.ps1 -Role node-b build
 powershell -File tools/idf.ps1 -Role node-a -Port COM5 flash monitor
 ```
 
-The wrapper sets up ESP-IDF, so it also works from Git Bash.
+The wrapper sets up ESP-IDF, so it also works from Git Bash. The serial console runs at **921600 baud** (node-b prints about 32 KB/s of CSI lines); `idf.py monitor` picks that up by itself, and the chip's first ROM boot lines (always 115200) look garbled, which is normal.
+
+Save node-b's raw CSI for a while (one line per received beacon, `CSV,raw,<t_ms>,<seq>,<rssi>,<amp0>,...,<amp63>`):
+
+```powershell
+pip install -r tools/requirements.txt
+python tools/capture.py COM6 30 bench/raw-30s.csv
+```
 
 Wi-Fi and phone-alert settings stay out of git: copy `sdkconfig.defaults.local.example` to `sdkconfig.defaults.local` and fill it in.
 

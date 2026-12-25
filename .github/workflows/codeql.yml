@@ -3,9 +3,11 @@ name: codeql
 # Static analysis of our C code (main/ and components/gb_core/) on GitHub's machines:
 # buffer overruns, unchecked lengths, integer overflows and the like. Free on public repos.
 # Alerts show under Security > Code scanning; files outside this repo (ESP-IDF) are not reported.
+# PRs are scanned before they merge; pushes to main keep the baseline PRs are compared against.
+# Pushes to dev are not scanned again: the PR into dev already was.
 on:
   push:
-    branches: [dev, main]
+    branches: [main]
   pull_request:
   schedule:
     - cron: "0 3 * * 1"   # Mondays, catches new CodeQL queries

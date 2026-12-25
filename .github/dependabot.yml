@@ -1,4 +1,6 @@
-# Weekly PRs into dev when an action used by the workflows has a new version.
+# One PR a month into dev with every action used by the workflows that has a new version.
+# ESP-IDF (pinned in the workflows' container image and tools/idf.ps1) is not covered: check its
+# 5.4.x patch releases by hand before each release.
 # These branches never reach the test rig (ci.yml hil job, and the guard on the Pi).
 version: 2
 updates:
@@ -6,6 +8,9 @@ updates:
     directory: /
     target-branch: dev
     schedule:
-      interval: weekly
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
     commit-message:
       prefix: ci

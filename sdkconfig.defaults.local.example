@@ -1,0 +1,7 @@
+# Copy to sdkconfig.defaults.local (git-ignored) and fill in. Never commit the real file.
+# A 2.4 GHz network; the ESP32 has no 5 GHz radio.
+CONFIG_GB_WIFI_SSID=""
+CONFIG_GB_WIFI_PASS=""
+# Pick a long random topic: anyone who knows it can read your notices.
+CONFIG_GB_NTFY_TOPIC=""
+# CONFIG_GB_NTFY_SERVER="https://ntfy.sh"

@@ -1,0 +1,103 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 20 * * *"   # 02:00 IST, office empty: nightly build of dev + long rig tests
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.4.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      # Function size rule (README "Code rules"): C gets all four limits; Python gets lines,
+      # complexity and parameters (lizard counts list comprehensions as nesting).
+      - name: Function size and complexity
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null   # the IDF venv takes pip installs
+          pip install -q lizard==1.26.2
+          lizard main components/gb_core -C 10 -L 50 -a 5 -End -T max_nesting_depth=3 -w
+          lizard tools hil tests/py -C 10 -L 50 -a 5 -w
+
+      - name: Python unit tests
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          pip install -q pyserial pytest && python -m pytest -q tests/py
+
+      - name: Host unit tests
+        shell: bash
+        run: |
+          git config --global --add safe.directory '*'
+          . "$IDF_PATH/export.sh" > /dev/null   # puts cmake on PATH
+          command -v gcc > /dev/null || (apt-get update -qq && apt-get install -y -qq gcc libc6-dev > /dev/null)
+          cmake -S tests/host -B build/host
+          cmake --build build/host
+          ctest --test-dir build/host --output-on-failure
+
+      - name: Build node-a and node-b
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          for role in node-a node-b; do
+            idf.py -B "build/$role" -D SDKCONFIG="$PWD/build/$role/sdkconfig" \
+                   -D GB_ROLE=$role -D IDF_TARGET=esp32 build
+          done
+
+      # The home-install build must not carry the console test commands.
+      - name: Deploy build has no test hooks
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          idf.py -B build/node-b-deploy -D SDKCONFIG="$PWD/build/node-b-deploy/sdkconfig" \
+                 -D GB_ROLE=node-b -D GB_DEPLOY=1 -D IDF_TARGET=esp32 build
+          grep -q "^# CONFIG_GB_TEST_HOOKS is not set" build/node-b-deploy/sdkconfig
+          ! grep -aq "test perturb" build/node-b-deploy/ghost-beam.bin
+
+      - name: Collect flash files
+        shell: bash
+        run: |
+          for role in node-a node-b; do
+            python3 - "$role" <<'PY'
+          import json, os, shutil, sys
+          role = sys.argv[1]
+          src, dst = f"build/{role}", f"fw/fw-{role}"
+          files = json.load(open(f"{src}/flasher_args.json"))["flash_files"].values()
+          for f in [*files, "flasher_args.json"]:
+              os.makedirs(os.path.dirname(f"{dst}/{f}"), exist_ok=True)
+              shutil.copy(f"{src}/{f}", f"{dst}/{f}")
+          PY
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fw-node-a
+          path: fw/fw-node-a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fw-node-b
+          path: fw/fw-node-b
+
+  # Board tests on the Raspberry Pi rig (steps live in hil.yml). Never for pull requests
+  # (forks included): only pushes to this repo and manual runs reach the self-hosted runner.
+  hil:
+    needs: build
+    # Never on pull requests, forks or pushes to Dependabot's version-bump branches: the rig can read the
+    # Wi-Fi settings. Nightly and manual runs use workflows already merged, whoever last changed them.
+    if: github.repository == 'shreyacharya/ghost-beam' && (github.event_name != 'push' || github.actor != 'dependabot[bot]') && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/hil.yml
+    with:
+      marker: ${{ github.event_name == 'schedule' && 'slow' || 'not slow' }}

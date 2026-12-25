@@ -25,3 +25,6 @@ add_unity_test(test_frame
 add_unity_test(test_csi
     SOURCES ${GB_CORE}/src/gb_csi.c
     INCLUDES ${GB_CORE}/include)
+add_unity_test(test_calib
+    SOURCES ${GB_CORE}/src/gb_calib.c ${GB_CORE}/src/gb_params.c ${GB_CORE}/src/gb_csi.c
+    INCLUDES ${GB_CORE}/include)

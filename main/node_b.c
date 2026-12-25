@@ -82,6 +82,7 @@ typedef struct {
     gb_policy_t policy;
     gb_notice_t notice;
     uint8_t channel;        /* last router channel seen */
+    bool was_scanning;      /* gb_net_scanning() on the previous pass */
     unsigned frames;        /* in the current 5 s link window */
     uint32_t drops_seen;
     int64_t window_start_us;
@@ -181,6 +182,15 @@ static void handle_arming(node_b_t *b, uint64_t now_ms)
     notify_if(gb_policy_on_arm(&b->policy, aev, &b->notice), &b->notice);
 }
 
+/* Our own Wi-Fi join scans take the radio off the beacon channel for seconds: that is not node-a
+ * going away, so the link clock is held while scanning and once more when the scan ends. */
+static void hold_while_scanning(node_b_t *b, uint64_t now_ms)
+{
+    const bool scanning = gb_net_scanning();
+    if (scanning || b->was_scanning) gb_det_hold_link(&b->det, now_ms);
+    b->was_scanning = scanning;
+}
+
 /* Every 5 s: frames/s, beacon gaps and CSI queue drops. */
 static void report_link(node_b_t *b, int64_t now_us)
 {
@@ -200,6 +210,7 @@ void node_b_run(void)
     ESP_LOGI(TAG, "node-b up");
     start_board(&b);
     start_alerts();
+    xQueueReset(b.csi); /* frames from before the Wi-Fi join are seconds old: never score them */
     const gb_params_t params = gb_params_default();
     gb_det_init(&b.det, &params);
     gb_policy_init(&b.policy);
@@ -213,8 +224,9 @@ void node_b_run(void)
         if (xQueueReceive(b.csi, &f, pdMS_TO_TICKS(20)) == pdTRUE) ev = handle_frame(&b, &f);
         const int64_t now_us = esp_timer_get_time();
         const uint64_t now_ms = (uint64_t)(now_us / 1000);
-        const gb_event_t tick_ev = gb_det_tick(&b.det, now_ms);
-        handle_event(&b, tick_ev != GB_EV_NONE ? tick_ev : ev, now_ms);
+        hold_while_scanning(&b, now_ms);
+        handle_event(&b, ev, now_ms); /* both events count: a tick event never hides a frame's */
+        handle_event(&b, gb_det_tick(&b.det, now_ms), now_ms);
         follow_channel(&b);
         handle_arming(&b, now_ms);
         gb_led_set_base(led_for(gb_det_state(&b.det), gb_arm_state(&b.arm)));

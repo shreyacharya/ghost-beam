@@ -11,17 +11,39 @@
 #include "freertos/event_groups.h"
 
 #define CONNECTED_BIT BIT0
-#define RETRY_US (30 * 1000000LL) /* a reconnect scan disturbs the link: retry rarely */
+
+/* A reconnect scan takes the radio off the beacon channel for seconds: retry rarely, and more
+ * rarely the longer the router stays away. */
+static const int64_t RETRY_S[] = {30, 60, 120, 300};
+#define RETRY_STEPS (sizeof RETRY_S / sizeof RETRY_S[0])
 
 static const char *TAG = "gb";
 static EventGroupHandle_t s_events;
 static atomic_uint s_channel;
+static atomic_bool s_scanning;
 static esp_timer_handle_t s_retry;
+static unsigned s_retry_step; /* event task only */
+
+/* Every join attempt goes through here so gb_net_scanning() knows the radio may be away. */
+static esp_err_t start_connect(void)
+{
+    atomic_store(&s_scanning, true);
+    const esp_err_t err = esp_wifi_connect();
+    if (err != ESP_OK) atomic_store(&s_scanning, false);
+    return err;
+}
 
 static void retry(void *arg)
 {
     (void)arg;
-    esp_wifi_connect();
+    (void)start_connect();
+}
+
+static void schedule_retry(void)
+{
+    esp_timer_stop(s_retry);
+    esp_timer_start_once(s_retry, RETRY_S[s_retry_step] * 1000000LL);
+    if (s_retry_step + 1 < RETRY_STEPS) s_retry_step++;
 }
 
 static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
@@ -33,12 +55,14 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
             ESP_LOGW(TAG, "wifi: lost (reason %d)", d->reason);
         }
         xEventGroupClearBits(s_events, CONNECTED_BIT);
-        esp_timer_stop(s_retry);
-        esp_timer_start_once(s_retry, RETRY_US);
+        atomic_store(&s_scanning, false);
+        schedule_retry();
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         wifi_ap_record_t ap;
         const uint8_t ch = esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.primary : 0;
         atomic_store(&s_channel, ch);
+        atomic_store(&s_scanning, false);
+        s_retry_step = 0;
         ESP_LOGI(TAG, "wifi: connected ch=%u", ch);
         xEventGroupSetBits(s_events, CONNECTED_BIT);
     }
@@ -64,7 +88,7 @@ esp_err_t gb_net_connect(const char *ssid, const char *pass, const uint8_t *bssi
     }
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
-    ESP_ERROR_CHECK(esp_wifi_connect());
+    ESP_ERROR_CHECK(start_connect());
 
     const EventBits_t bits = xEventGroupWaitBits(s_events, CONNECTED_BIT, pdFALSE, pdTRUE, pdMS_TO_TICKS(15000));
     if (!(bits & CONNECTED_BIT)) {
@@ -79,3 +103,5 @@ esp_err_t gb_net_connect(const char *ssid, const char *pass, const uint8_t *bssi
 }
 
 uint8_t gb_net_channel(void) { return (uint8_t)atomic_load(&s_channel); }
+
+bool gb_net_scanning(void) { return atomic_load(&s_scanning); }

@@ -117,6 +117,22 @@ def test_link_loss_long_notified_short_silent(node_a, node_b, ready, record_prop
     assert "Link lost" not in got and "Link restored" not in got, f"a 5 s loss was notified: {got}"
 
 
+def test_wifi_reconnect_does_not_blind_detector(node_b, ready):
+    """A dropped router link and the reconnect scan 30 s later must not look like node-a going
+    away: no LINK_LOST, no recalibration, and crossings are still seen afterwards."""
+    node_b.read_for(1)
+    node_b.send("test wifi-drop")
+    node_b.expect(r"test: wifi-drop", timeout=2)
+    start = len(node_b.text)
+    node_b.expect(r"wifi: connected ch=\d+", timeout=45)
+    window = node_b.text[start:node_b.cursor]
+    assert "event: LINK_LOST" not in window, "the Wi-Fi reconnect scan was reported as a link loss"
+    assert "event: CALIBRATION_DONE" not in window, "the detector recalibrated over a Wi-Fi reconnect"
+    node_b.read_for(1)
+    node_b.send("test perturb 600")
+    node_b.expect(r"event: CROSSING", timeout=1)
+
+
 def test_unreachable_server_fails_detector_keeps_running(node_b, ready):
     node_b.send("test notify-fail on")
     node_b.expect(r"test: notify-fail on", timeout=1)

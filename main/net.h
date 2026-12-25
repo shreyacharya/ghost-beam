@@ -1,5 +1,6 @@
 #pragma once
 /* node-b's Wi-Fi station link to the router, for phone notifications. */
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "esp_err.h"
@@ -12,3 +13,8 @@ esp_err_t gb_net_connect(const char *ssid, const char *pass, const uint8_t *bssi
 
 /* The router's channel while connected, else 0. */
 uint8_t gb_net_channel(void);
+
+/* True from each join attempt (esp_wifi_connect) until it ends in GOT_IP or a disconnect:
+ * the radio may be scanning other channels and beacons can stop for seconds. Retries back off
+ * 30 s, 60 s, 120 s, then every 300 s, and start again at 30 s after a successful join. */
+bool gb_net_scanning(void);

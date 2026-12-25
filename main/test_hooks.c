@@ -10,6 +10,7 @@
 #include "driver/uart.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "notify.h"
@@ -41,6 +42,14 @@ static void set_notify_fail(bool on)
     ESP_LOGI(TAG, "test: notify-fail %s", on ? "on" : "off");
 }
 
+/* Drop the router link; net.c's retry timer joins again (first retry after 30 s). */
+static void cmd_wifi_drop(const char *arg)
+{
+    (void)arg;
+    ESP_LOGI(TAG, "test: wifi-drop");
+    esp_wifi_disconnect();
+}
+
 static void cmd_raw_on(const char *arg) { (void)arg; set_raw(true); }
 static void cmd_raw_off(const char *arg) { (void)arg; set_raw(false); }
 static void cmd_notify_fail_on(const char *arg) { (void)arg; set_notify_fail(true); }
@@ -57,6 +66,7 @@ static const struct {
     {"test raw off", false, cmd_raw_off},
     {"test notify-fail on", false, cmd_notify_fail_on},
     {"test notify-fail off", false, cmd_notify_fail_off},
+    {"test wifi-drop", false, cmd_wifi_drop},
 };
 
 static void handle(const char *line)

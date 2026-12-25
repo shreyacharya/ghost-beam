@@ -20,8 +20,11 @@ def _calibrated(node_a, node_b):
     node_b.expect(r"node-b up", timeout=5)
     node_b.expect(r"test: hooks on", timeout=5)
     t0 = time.monotonic()
-    node_b.expect(r"event: CALIBRATION_DONE", timeout=CALIB_TIMEOUT)
-    return time.monotonic() - t0
+    done = node_b.expect(r"event: CALIBRATION_DONE", timeout=CALIB_TIMEOUT)
+    elapsed = time.monotonic() - t0
+    boot = EVENT.findall(node_b.text[:done.start()])
+    assert "LINK_LOST" not in boot, f"events between reset and the first calibration: {boot}"
+    return elapsed
 
 
 def test_calibrates_then_perturb_is_one_crossing(node_a, node_b, record_property):

@@ -8,12 +8,15 @@
 #include "esp_now.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
+#include "button.h"
+#include "gb/gb_arming.h"
 #include "gb/gb_csi.h"
 #include "gb/gb_csvline.h"
 #include "gb/gb_detector.h"
 #include "gb/gb_frame.h"
 #include "gb_radio.h"
 #include "nodes.h"
+#include "store.h"
 #include "test_hooks.h"
 #include "sdkconfig.h"
 
@@ -40,15 +43,19 @@ static void on_recv(const esp_now_recv_info_t *info, const uint8_t *data, int le
     atomic_store(&s_have_seq, true);
 }
 
-/* Detector state shown on the LED (arming joins in Task 7). */
-static gb_led_pattern_t led_for(gb_state_t st)
+/* LED base pattern: the higher-priority of the detector state and the arming state. */
+static gb_led_pattern_t led_for(gb_state_t st, gb_arm_state_t arm)
 {
+    gb_led_pattern_t det = GB_LED_IDLE, a = GB_LED_IDLE;
     switch (st) {
-    case GB_ST_CALIBRATING: return GB_LED_CALIBRATING;
-    case GB_ST_OBSTRUCTED: return GB_LED_OBSTRUCTED;
-    case GB_ST_LINK_DOWN: return GB_LED_LINK_LOST;
-    default: return GB_LED_IDLE;
+    case GB_ST_CALIBRATING: det = GB_LED_CALIBRATING; break;
+    case GB_ST_OBSTRUCTED: det = GB_LED_OBSTRUCTED; break;
+    case GB_ST_LINK_DOWN: det = GB_LED_LINK_LOST; break;
+    default: break;
     }
+    if (arm == GB_ARM_EXIT_DELAY) a = GB_LED_EXIT_DELAY;
+    if (arm == GB_ARM_ARMED) a = GB_LED_ARMED;
+    return det > a ? det : a;
 }
 
 static void print_raw(const gb_raw_csi_t *f, uint32_t seq, const float *amp, size_t n)
@@ -73,6 +80,11 @@ void node_b_run(void)
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
     ESP_ERROR_CHECK(esp_now_register_recv_cb(on_recv));
     QueueHandle_t q = gb_csi_start(s_mac_a);
+    gb_store_init();
+    static gb_arm_t arm;
+    gb_arm_init(&arm, gb_store_armed());
+    ESP_LOGI(TAG, "boot: armed=%d", gb_arm_is_armed(&arm) ? 1 : 0);
+    gb_button_init(CONFIG_GB_BUTTON_GPIO);
     gb_hooks_start();
 
     static gb_det_t det;
@@ -82,7 +94,6 @@ void node_b_run(void)
     static char line[96];
     const gb_params_t params = gb_params_default();
     gb_det_init(&det, &params);
-    const bool armed = false; /* Task 7 */
     unsigned frames = 0;
     uint32_t drops_seen = 0;
     int64_t window_start = esp_timer_get_time();
@@ -100,7 +111,7 @@ void node_b_run(void)
             m.n = gb_csi_select(amp, n, m.amps);
             gb_hooks_apply(f.t_us, m.amps, m.n);
             ev = gb_det_on_frame(&det, &m);
-            const int len = gb_csv_line(line, sizeof line - 1, &m, &det, armed);
+            const int len = gb_csv_line(line, sizeof line - 1, &m, &det, gb_arm_is_armed(&arm));
             line[len] = '\n';
             fwrite(line, 1, (size_t)len + 1, stdout);
             frames++;
@@ -112,7 +123,17 @@ void node_b_run(void)
             ESP_LOGI(TAG, "event: %s", gb_event_name(ev));
             if (ev == GB_EV_CROSSING) gb_led_flash_crossing();
         }
-        gb_led_set_base(led_for(gb_det_state(&det)));
+        gb_arm_event_t aev = GB_ARM_EV_NONE;
+        if (gb_button_pressed((uint64_t)(now / 1000))) {
+            aev = gb_arm_toggle(&arm, (uint64_t)(now / 1000));
+            gb_store_set_armed(gb_arm_persisted(&arm));
+        } else {
+            aev = gb_arm_tick(&arm, (uint64_t)(now / 1000));
+        }
+        if (aev != GB_ARM_EV_NONE) {
+            ESP_LOGI(TAG, "arm: %s", gb_arm_event_name(aev));
+        }
+        gb_led_set_base(led_for(gb_det_state(&det), gb_arm_state(&arm)));
         if (now - window_start >= 5000000) {
             const uint32_t drops = gb_csi_drops();
             ESP_LOGI(TAG, "link: frames/s=%u gaps=%u drops=%lu", frames / 5, atomic_exchange(&s_gaps, 0),

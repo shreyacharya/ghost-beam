@@ -54,6 +54,16 @@ jobs:
                    -D GB_ROLE=$role -D IDF_TARGET=esp32 build
           done
 
+      # The home-install build must not carry the console test commands.
+      - name: Deploy build has no test hooks
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          idf.py -B build/node-b-deploy -D SDKCONFIG="$PWD/build/node-b-deploy/sdkconfig" \
+                 -D GB_ROLE=node-b -D GB_DEPLOY=1 -D IDF_TARGET=esp32 build
+          grep -q "^# CONFIG_GB_TEST_HOOKS is not set" build/node-b-deploy/sdkconfig
+          ! grep -aq "test perturb" build/node-b-deploy/ghost-beam.bin
+
       - name: Collect flash files
         shell: bash
         run: |
@@ -82,7 +92,9 @@ jobs:
   # (forks included): only pushes to this repo and manual runs reach the self-hosted runner.
   hil:
     needs: build
-    if: github.repository == 'shreyacharya/ghost-beam' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    # Never on pull requests, forks or pushes to Dependabot's version-bump branches: the rig can read the
+    # Wi-Fi settings. Nightly and manual runs use workflows already merged, whoever last changed them.
+    if: github.repository == 'shreyacharya/ghost-beam' && (github.event_name != 'push' || github.actor != 'dependabot[bot]') && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     permissions:
       contents: read
       actions: read

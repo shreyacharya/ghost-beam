@@ -1,0 +1,50 @@
+name: codeql
+
+# Static analysis of our C code (main/ and components/gb_core/) on GitHub's machines:
+# buffer overruns, unchecked lengths, integer overflows and the like. Free on public repos.
+# Alerts show under Security > Code scanning; files outside this repo (ESP-IDF) are not reported.
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+  schedule:
+    - cron: "0 3 * * 1"   # Mondays, catches new CodeQL queries
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.4.1
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: c-cpp
+          build-mode: manual
+
+      # Native gcc build of gb_core and its tests, then both firmware roles (main/ glue).
+      - name: Build
+        shell: bash
+        run: |
+          git config --global --add safe.directory '*'
+          . "$IDF_PATH/export.sh" > /dev/null
+          command -v gcc > /dev/null || (apt-get update -qq && apt-get install -y -qq gcc libc6-dev > /dev/null)
+          cmake -S tests/host -B build/host
+          cmake --build build/host
+          for role in node-a node-b; do
+            idf.py -B "build/$role" -D SDKCONFIG="$PWD/build/$role/sdkconfig" \
+                   -D GB_ROLE=$role -D IDF_TARGET=esp32 build
+          done
+
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: /language:c-cpp

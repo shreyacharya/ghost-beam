@@ -10,6 +10,11 @@ set(SDKCONFIG_DEFAULTS "sdkconfig.defaults;sdkconfig.defaults.${GB_ROLE}")
 if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/sdkconfig.defaults.local")
     list(APPEND SDKCONFIG_DEFAULTS "sdkconfig.defaults.local")
 endif()
+# Home install build (tools/idf.ps1 -Deploy): last, so it wins over everything above.
+option(GB_DEPLOY "Build for a home install: no console test commands" OFF)
+if(GB_DEPLOY)
+    list(APPEND SDKCONFIG_DEFAULTS "sdkconfig.defaults.deploy")
+endif()
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(ghost-beam)

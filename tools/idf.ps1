@@ -4,11 +4,13 @@
 .EXAMPLE
   powershell -File tools/idf.ps1 -Role node-a build
   powershell -File tools/idf.ps1 -Role node-b -Port COM5 flash monitor
+  powershell -File tools/idf.ps1 -Role node-b -Deploy -Port COM5 flash   # home install: no test hooks
 #>
 [CmdletBinding(PositionalBinding = $false)]
 param(
     [Parameter(Mandatory = $true)][ValidateSet('node-a', 'node-b')][string]$Role,
     [string]$Port,
+    [switch]$Deploy,
     [Parameter(ValueFromRemainingArguments = $true)][string[]]$IdfArgs
 )
 $ErrorActionPreference = 'Stop'
@@ -27,9 +29,11 @@ if (-not (Get-Command idf.py -ErrorAction SilentlyContinue)) { throw "ESP-IDF ex
 
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
-$build = Join-Path $root "build\$Role"
+$dir = if ($Deploy) { "$Role-deploy" } else { $Role }
+$build = Join-Path $root "build\$dir"
 
 $cmd = @('-B', $build, '-D', "SDKCONFIG=$build\sdkconfig", '-D', "GB_ROLE=$Role", '-D', 'IDF_TARGET=esp32')
+if ($Deploy) { $cmd += @('-D', 'GB_DEPLOY=1') }
 if ($Port) { $cmd += @('-p', $Port) }
 idf.py @cmd @IdfArgs
 exit $LASTEXITCODE

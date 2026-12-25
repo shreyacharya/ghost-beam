@@ -1,0 +1,11 @@
+# Weekly PRs into dev when an action used by the workflows has a new version.
+# These branches never reach the test rig (ci.yml hil job, and the guard on the Pi).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci

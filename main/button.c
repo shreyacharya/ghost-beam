@@ -18,17 +18,14 @@ void gb_button_init(int gpio)
     gpio_set_pull_mode(s_gpio, GPIO_PULLUP_ONLY);
 }
 
-bool gb_button_pressed(uint64_t now_ms)
+bool gb_button_down(uint64_t now_ms)
 {
     const int raw = gpio_get_level(s_gpio);
     if (raw != s_last_raw) {
         s_last_raw = raw;
         s_raw_since_ms = now_ms;
-        return false;
+    } else if (now_ms - s_raw_since_ms >= DEBOUNCE_MS) {
+        s_stable = raw;
     }
-    if (raw == s_stable || now_ms - s_raw_since_ms < DEBOUNCE_MS) {
-        return false;
-    }
-    s_stable = raw;
-    return raw == 0 && now_ms >= BOOT_IGNORE_MS; /* a press = settled low */
+    return s_stable == 0 && now_ms >= BOOT_IGNORE_MS;
 }

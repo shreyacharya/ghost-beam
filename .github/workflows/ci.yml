@@ -92,8 +92,9 @@ jobs:
   # (forks included): only pushes to this repo and manual runs reach the self-hosted runner.
   hil:
     needs: build
-    # Never on pull requests, forks or Dependabot's version-bump branches: the rig can read the Wi-Fi settings.
-    if: github.repository == 'shreyacharya/ghost-beam' && github.actor != 'dependabot[bot]' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    # Never on pull requests, forks or pushes to Dependabot's version-bump branches: the rig can read the
+    # Wi-Fi settings. Nightly and manual runs use workflows already merged, whoever last changed them.
+    if: github.repository == 'shreyacharya/ghost-beam' && (github.event_name != 'push' || github.actor != 'dependabot[bot]') && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     permissions:
       contents: read
       actions: read

@@ -114,7 +114,7 @@ Every detection setting lives in `gb_params_default()` (`components/gb_core/src/
 
 At home the boards need no PC: node-a on any USB charger, node-b on another, and your 2.4 GHz Wi-Fi. The PC tools and the test rig are for development only.
 
-1. Put your Wi-Fi and ntfy topic in `sdkconfig.defaults.local` (see Phone alerts).
+1. Put your Wi-Fi and ntfy topic in `sdkconfig.defaults.local` (see Phone alerts). The deploy build keeps its own settings in `build/node-b-deploy/sdkconfig`: delete that file whenever you change `sdkconfig.defaults.local`, or the old values stay.
 2. Erase each board once. A board that has been on the test rig keeps the rig's Wi-Fi, access-point pin and saved channel in flash, and those win over the build; erasing also clears the armed state.
    ```powershell
    powershell -File tools/idf.ps1 -Role node-b -Port COM5 erase-flash
@@ -128,6 +128,15 @@ At home the boards need no PC: node-a on any USB charger, node-b on another, and
 5. Power both with the doorway empty for about 10 s. node-b learns the empty doorway, then sends "Sensor started".
 
 Release builds (GitHub Releases, from a `v*` tag) are deploy builds of both roles, with no Wi-Fi settings: node-b runs LED-only until you build it yourself with `sdkconfig.defaults.local`.
+
+### Flash a release
+
+Unzip `ghost-beam-node-a.zip` and `ghost-beam-node-b.zip`, erase each board (step 2), then from inside each unzipped folder:
+
+```sh
+pip install esptool
+python -m esptool --chip esp32 -p COM5 -b 460800 --before default_reset --after hard_reset write_flash "@flash_args"
+```
 
 ## Results
 

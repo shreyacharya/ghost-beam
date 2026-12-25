@@ -21,6 +21,7 @@ jobs:
       - name: Build node-a and node-b (deploy)
         shell: bash
         run: |
+          git config --global --add safe.directory '*'   # lets the build read the tag as the app version
           . "$IDF_PATH/export.sh" > /dev/null
           for role in node-a node-b; do
             idf.py -B "build/$role-deploy" -D SDKCONFIG="$PWD/build/$role-deploy/sdkconfig" \
@@ -37,7 +38,7 @@ jobs:
           role = sys.argv[1]
           src, dst = f"build/{role}-deploy", f"dist/ghost-beam-{role}"
           files = json.load(open(f"{src}/flasher_args.json"))["flash_files"].values()
-          for f in [*files, "flasher_args.json"]:
+          for f in [*files, "flasher_args.json", "flash_args"]:
               os.makedirs(os.path.dirname(f"{dst}/{f}"), exist_ok=True)
               shutil.copy(f"{src}/{f}", f"{dst}/{f}")
           shutil.make_archive(dst, "zip", dst)
@@ -69,4 +70,4 @@ jobs:
           case "$TAG" in v0.*) pre="--prerelease" ;; esac
           gh release create "$TAG" dist/*.zip -R "$GITHUB_REPOSITORY" --generate-notes $pre \
             --title "ghost-beam $TAG" \
-            --notes "Flash each zip with esptool using its flasher_args.json (see README, Install at home). These builds have no Wi-Fi settings: node-b runs LED-only until you build from source with your own sdkconfig.defaults.local."
+            --notes "Unzip, then flash each board with esptool from inside its folder (see README, Install at home, Flash a release). These builds have no Wi-Fi settings: node-b runs LED-only until you build from source with your own sdkconfig.defaults.local."

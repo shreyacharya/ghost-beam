@@ -45,6 +45,8 @@ static void test_params_default(void)
     TEST_ASSERT_EQUAL_UINT32(30000, p.obstruct_ms);
     TEST_ASSERT_EQUAL_FLOAT(0.001f, p.adapt_rate);
     TEST_ASSERT_EQUAL_UINT32(2000, p.link_timeout_ms);
+    TEST_ASSERT_EQUAL_UINT32(10000, p.relink_keep_ms);
+    TEST_ASSERT_EQUAL_UINT32(300000, p.obstruct_recal_ms);
 }
 
 static void test_calib_steady_completes_at_1000(void)

@@ -14,5 +14,7 @@ gb_params_t gb_params_default(void)
         .obstruct_ms = 30000,
         .adapt_rate = 0.001f,
         .link_timeout_ms = 2000,
+        .relink_keep_ms = 10000,
+        .obstruct_recal_ms = 300000,
     };
 }

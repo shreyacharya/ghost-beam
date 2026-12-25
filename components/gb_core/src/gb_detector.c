@@ -5,6 +5,7 @@
 static void restart_calibration(gb_det_t *d)
 {
     gb_calib_reset(&d->cal);
+    d->base_valid = false;
     d->state = GB_ST_CALIBRATING;
     d->score = 0.0f;
     d->rssi_drop = 0.0f;
@@ -20,10 +21,17 @@ void gb_det_init(gb_det_t *d, const gb_params_t *p)
     d->state = GB_ST_CALIBRATING;
 }
 
+void gb_det_hold_link(gb_det_t *d, uint64_t now_ms)
+{
+    d->last_frame_ms = now_ms;
+    d->have_ref = true;
+}
+
 void gb_det_recalibrate(gb_det_t *d)
 {
     if (d->state == GB_ST_LINK_DOWN) { /* the next frame restores the link and recalibrates anyway */
         gb_calib_reset(&d->cal);
+        d->base_valid = false;
         return;
     }
     restart_calibration(d);
@@ -50,9 +58,20 @@ static bool all_zero(const float *v, size_t n)
     return true;
 }
 
+/* A short outage on the same layout: the room has not changed, carry on with the old baseline. */
+static bool keeps_baseline(const gb_det_t *d, size_t n)
+{
+    return d->base_valid && n == d->base.n && d->gap_ms <= d->p.relink_keep_ms;
+}
+
 /* Calibration, link restore and layout changes: the frames that have no baseline to score against. */
 static gb_event_t calibrate_or_restore(gb_det_t *d, const gb_meas_t *m, const float *norm)
 {
+    if (d->state == GB_ST_LINK_DOWN && keeps_baseline(d, m->n)) {
+        d->state = GB_ST_IDLE; /* score, above_run and above_count were cleared at link loss */
+        d->rssi_drop = 0.0f;
+        return GB_EV_LINK_RESTORED;
+    }
     if (d->state == GB_ST_LINK_DOWN) {
         restart_calibration(d);
         (void)gb_calib_push(&d->cal, norm, m->n, m->rssi, &d->base);
@@ -61,6 +80,7 @@ static gb_event_t calibrate_or_restore(gb_det_t *d, const gb_meas_t *m, const fl
     if (d->state == GB_ST_CALIBRATING) {
         if (!gb_calib_push(&d->cal, norm, m->n, m->rssi, &d->base)) return GB_EV_NONE;
         d->state = GB_ST_IDLE;
+        d->base_valid = true;
         return GB_EV_CALIBRATION_DONE;
     }
     /* subcarrier layout changed: the baseline no longer applies */
@@ -124,6 +144,7 @@ static bool accept_frame(gb_det_t *d, const gb_meas_t *m)
     d->stats.frames++;
     track_seq(d, m->seq);
     if (m->n == 0 || m->n > GB_MAX_SC || all_zero(m->amps, m->n)) return false;
+    d->gap_ms = d->have_ref && m->t_ms > d->last_frame_ms ? m->t_ms - d->last_frame_ms : 0;
     d->last_frame_ms = m->t_ms;
     d->have_ref = true;
     return true;
@@ -134,9 +155,14 @@ static bool has_baseline(const gb_det_t *d, size_t n)
     return d->state != GB_ST_LINK_DOWN && d->state != GB_ST_CALIBRATING && n == d->base.n;
 }
 
-/* OBSTRUCTED: stays until the score falls back to the threshold. */
-static gb_event_t clear_obstruction(gb_det_t *d, bool above)
+/* OBSTRUCTED: stays until the score falls back to the threshold, or for obstruct_recal_ms after
+ * the score went up; then whatever is there becomes the new empty doorway. */
+static gb_event_t clear_obstruction(gb_det_t *d, bool above, uint64_t t_ms)
 {
+    if (above && t_ms - d->above_since_ms >= d->p.obstruct_recal_ms) {
+        restart_calibration(d);
+        return GB_EV_RECALIBRATING;
+    }
     if (above) return GB_EV_NONE;
     d->state = GB_ST_IDLE;
     d->above_run = false;
@@ -153,7 +179,7 @@ gb_event_t gb_det_on_frame(gb_det_t *d, const gb_meas_t *m)
 
     const float raw = update_score(d, m, norm);
     const bool above = d->score > d->p.threshold;
-    if (d->state == GB_ST_OBSTRUCTED) return clear_obstruction(d, above);
+    if (d->state == GB_ST_OBSTRUCTED) return clear_obstruction(d, above, m->t_ms);
     if (obstructed(d, above, m->t_ms)) {
         d->state = GB_ST_OBSTRUCTED;
         return GB_EV_OBSTRUCTION;
@@ -193,7 +219,7 @@ gb_stats_t gb_det_stats(const gb_det_t *d) { return d->stats; }
 const char *gb_event_name(gb_event_t e)
 {
     static const char *const names[] = {"NONE", "CALIBRATION_DONE", "CROSSING", "OBSTRUCTION",
-                                        "OBSTRUCTION_CLEARED", "LINK_LOST", "LINK_RESTORED"};
+                                        "OBSTRUCTION_CLEARED", "LINK_LOST", "LINK_RESTORED", "RECALIBRATING"};
     return (unsigned)e < sizeof names / sizeof names[0] ? names[e] : "?";
 }
 

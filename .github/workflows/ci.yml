@@ -1,0 +1,88 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.4.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Host unit tests
+        shell: bash
+        run: |
+          git config --global --add safe.directory '*'
+          . "$IDF_PATH/export.sh" > /dev/null   # puts cmake on PATH
+          command -v gcc > /dev/null || (apt-get update -qq && apt-get install -y -qq gcc libc6-dev > /dev/null)
+          cmake -S tests/host -B build/host
+          cmake --build build/host
+          ctest --test-dir build/host --output-on-failure
+
+      - name: Build node-a and node-b
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          for role in node-a node-b; do
+            idf.py -B "build/$role" -D SDKCONFIG="$PWD/build/$role/sdkconfig" \
+                   -D GB_ROLE=$role -D IDF_TARGET=esp32 build
+          done
+
+      - name: Collect flash files
+        shell: bash
+        run: |
+          for role in node-a node-b; do
+            python3 - "$role" <<'PY'
+          import json, os, shutil, sys
+          role = sys.argv[1]
+          src, dst = f"build/{role}", f"fw/fw-{role}"
+          files = json.load(open(f"{src}/flasher_args.json"))["flash_files"].values()
+          for f in [*files, "flasher_args.json"]:
+              os.makedirs(os.path.dirname(f"{dst}/{f}"), exist_ok=True)
+              shutil.copy(f"{src}/{f}", f"{dst}/{f}")
+          PY
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fw-node-a
+          path: fw/fw-node-a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fw-node-b
+          path: fw/fw-node-b
+
+  # Runs on the Raspberry Pi test rig. Never for pull requests (forks included):
+  # only pushes to this repo and manual runs reach the self-hosted runner.
+  hil:
+    needs: build
+    if: github.repository == 'shreyacharya/ghost-beam' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: [self-hosted, ghost-beam-hil]
+    concurrency:
+      group: hil
+      cancel-in-progress: false
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: fw-*
+          path: fw
+
+      - name: HIL tests
+        run: /opt/hil/venv/bin/pytest hil/ -m "not slow" --fw fw --results hil-results --junitxml=hil-results/junit.xml
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hil-results
+          path: hil-results

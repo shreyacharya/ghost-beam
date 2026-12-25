@@ -1,0 +1,2 @@
+# Role: CSI sensor
+CONFIG_GB_ROLE_B=y

@@ -1,0 +1,2 @@
+# Role: beacon sender
+CONFIG_GB_ROLE_A=y

@@ -1,0 +1,44 @@
+menu "ghost-beam"
+
+    choice GB_ROLE
+        prompt "Board role"
+        default GB_ROLE_A
+        help
+            node-a sends ESP-NOW beacons; node-b reads CSI and raises alerts.
+
+        config GB_ROLE_A
+            bool "node-a (beacon sender)"
+        config GB_ROLE_B
+            bool "node-b (CSI sensor)"
+    endchoice
+
+    config GB_CHANNEL
+        int "Wi-Fi channel for the link"
+        range 1 13
+        default 6
+
+    config GB_LED_GPIO
+        int "Status LED GPIO"
+        default 2
+
+    config GB_BUTTON_GPIO
+        int "Arm/disarm button GPIO (active low)"
+        default 0
+
+    config GB_WIFI_SSID
+        string "Wi-Fi SSID (node-b, for phone alerts)"
+        default ""
+
+    config GB_WIFI_PASS
+        string "Wi-Fi password"
+        default ""
+
+    config GB_NTFY_TOPIC
+        string "ntfy topic (empty = LED only)"
+        default ""
+
+    config GB_NTFY_SERVER
+        string "ntfy server"
+        default "https://ntfy.sh"
+
+endmenu

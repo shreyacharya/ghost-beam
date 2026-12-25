@@ -1,0 +1,139 @@
+name: hil
+
+# Board tests on the Raspberry Pi rig.
+# - Called by ci.yml after every build (firmware from that run).
+# - Or started by hand: Actions > hil > Run workflow, to re-test built firmware without rebuilding.
+on:
+  workflow_call:
+    inputs:
+      from_ci:
+        type: boolean
+        default: true
+      tests:
+        type: string
+        default: ""
+      repeat:
+        type: number
+        default: 1
+      flash:
+        type: boolean
+        default: true
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Branch whose latest built firmware to test"
+        type: string
+        default: dev
+      tests:
+        description: "Only tests matching this pytest -k filter (empty = all)"
+        type: string
+        default: ""
+      repeat:
+        description: "Number of passes, 1-20"
+        type: number
+        default: 1
+      flash:
+        description: "Flash the boards first (off = test what is on them)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  hil:
+    if: github.repository == 'shreyacharya/ghost-beam'
+    runs-on: [self-hosted, ghost-beam-hil]
+    concurrency:
+      group: hil
+      cancel-in-progress: false
+    timeout-minutes: ${{ inputs.repeat > 1 && 60 || 20 }}
+    env:
+      # Inputs reach the scripts only through these variables.
+      IN_BRANCH: ${{ inputs.branch }}
+      IN_TESTS: ${{ inputs.tests }}
+      IN_REPEAT: ${{ inputs.repeat }}
+      IN_FLASH: ${{ inputs.flash }}
+    steps:
+      - name: Find firmware
+        id: fw
+        if: ${{ !inputs.from_ci }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          json=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts?name=fw-node-a&per_page=100")
+          pick=$(jq -r --arg b "$IN_BRANCH" '
+            [.artifacts[] | select(.expired == false and .workflow_run.head_branch == $b)]
+            | sort_by(.created_at) | last
+            | if . == null then "" else "\(.workflow_run.id) \(.workflow_run.head_sha)" end' <<< "$json")
+          if [ -z "$pick" ]; then
+            echo "::error::no built firmware for branch '$IN_BRANCH'; push to it or run ci first"
+            exit 1
+          fi
+          read -r run sha <<< "$pick"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      # Test code from the same commit as the firmware.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.fw.outputs.sha || github.sha }}
+
+      - name: Download firmware (this run)
+        if: ${{ inputs.from_ci }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: fw-*
+          path: fw
+
+      - name: Download firmware (earlier run)
+        if: ${{ !inputs.from_ci }}
+        uses: actions/download-artifact@v4
+        with:
+          pattern: fw-*
+          path: fw
+          run-id: ${{ steps.fw.outputs.run }}
+          github-token: ${{ github.token }}
+
+      - name: HIL tests
+        env:
+          FW_RUN: ${{ steps.fw.outputs.run || github.run_id }}
+          FW_SHA: ${{ steps.fw.outputs.sha || github.sha }}
+        run: |
+          set -uo pipefail
+          case "$IN_REPEAT" in ''|*[!0-9]*) echo "::error::repeat must be a whole number 1-20"; exit 1 ;; esac
+          if [ "$IN_REPEAT" -lt 1 ] || [ "$IN_REPEAT" -gt 20 ]; then
+            echo "::error::repeat must be 1-20 (got $IN_REPEAT)"; exit 1
+          fi
+          args=(hil/ -m "not slow" --fw fw --results hil-results)
+          if [ -n "$IN_TESTS" ]; then args+=(-k "$IN_TESTS"); fi
+          passed=0
+          for i in $(seq 1 "$IN_REPEAT"); do
+            extra=()
+            # Flash once, on the first pass; later passes test the same image.
+            if [ "$IN_FLASH" != "true" ] || [ "$i" -gt 1 ]; then extra+=(--no-flash); fi
+            echo "::group::pass $i/$IN_REPEAT"
+            if /opt/hil/venv/bin/pytest "${args[@]}" "${extra[@]}" --junitxml="hil-results/junit-$i.xml"; then
+              passed=$((passed + 1))
+            fi
+            echo "::endgroup::"
+          done
+          echo "$passed/$IN_REPEAT passes"
+          {
+            echo "### HIL: $passed/$IN_REPEAT passes"
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Firmware | [run $FW_RUN]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$FW_RUN), commit \`${FW_SHA:0:7}\` |"
+            echo "| Tests | \`${IN_TESTS:-all}\` |"
+            echo "| Flash | $IN_FLASH |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$passed" -eq "$IN_REPEAT" ]
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hil-results
+          path: hil-results

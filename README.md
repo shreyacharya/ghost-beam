@@ -2,6 +2,8 @@
 
 A camera-free doorway sensor. Two ESP32 boards sit on either side of a doorway and exchange Wi-Fi packets 100 times a second. A person walking through changes the radio channel between them; the receiving board sees the change in Wi-Fi Channel State Information (CSI), flashes an LED and, when armed, sends a phone notification through [ntfy](https://ntfy.sh). No camera, no microphone, nothing worn.
 
+![A person walks through the doorway between node-a and node-b; the signal score jumps over the alarm line, node-b's LED flashes and the phone shows a Doorway crossing alert](docs/ghost-beam.gif)
+
 ```
         wall                       wall
    ┌────────┐                   ┌────────┐
@@ -28,6 +30,25 @@ Written in C on ESP-IDF v5.4.1 as a learning project.
 3. After a reset node-b calibrates: it waits for 10 steady seconds and learns the empty doorway's amplitude shape and its normal frame-to-frame noise.
 4. Each frame's score is its distance from that shape in noise units, smoothed; 3 frames above 3.0 is a crossing, 30 s above is an obstruction, 2 s without frames is a lost link.
 5. Arming and the alert policy decide which events become phone notices; the baseline slowly follows the room while nothing is happening.
+
+## Why Wi-Fi and not an IR beam?
+
+For "did someone walk through this one doorway", an infrared break-beam is simpler, cheaper and more reliable. ghost-beam is about what a beam can't do.
+
+| | IR break-beam / laser tripwire | PIR (passive infrared) | Wi-Fi CSI (ghost-beam) |
+|---|---|---|---|
+| Detects a crossing | very reliably | motion only, no line or direction | yes, after calibration |
+| What it senses | one thin line | a warm body moving in view | the whole space between the boards |
+| Needs a clear line of sight | yes, and precise aiming | yes | no: works through cloth, plastic, thin walls |
+| Easy to beat | step over or duck under; a bump misaligns it | move slowly, or stand behind glass | hard: you would have to avoid the whole space |
+| Can be hidden | no (an IR emitter shows up on phone cameras) | no | yes, inside boxes or behind panels |
+| Sunlight, heat | sunlight can blind it | heaters and sun cause false alarms | not affected |
+| Cost and complexity | lowest | low | higher: calibration and signal processing |
+| Can grow into | nothing more | rough room occupancy | room presence and activity (research) |
+
+UV is not an option: it is harmful at useful power, and daylight swamps it.
+
+So: for a shop-door chime, use an IR beam. ghost-beam is for learning Wi-Fi sensing: no line of sight, hidden, hard to dodge, and it uses the same radio that sends the alerts. Its payoff is the next step, from one doorway to a whole room. One option not built: an IR beam on node-b as a second opinion, or as ground truth for tuning the Wi-Fi detector.
 
 ## Layout
 

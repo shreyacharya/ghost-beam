@@ -17,6 +17,7 @@ def boot_b(node_b) -> bool:
     node_b.reset()
     m = node_b.expect(r"boot: armed=([01])", timeout=5)
     node_b.expect(r"test: hooks on", timeout=5)
+    node_b.read_for(0.8)  # the firmware ignores the button for the first 1 s after boot
     return m.group(1) == "1"
 
 

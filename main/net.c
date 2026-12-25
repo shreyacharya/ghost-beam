@@ -9,20 +9,17 @@
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
+#include "gb/gb_join.h"
 
 #define CONNECTED_BIT BIT0
-
-/* A reconnect scan takes the radio off the beacon channel for seconds: retry rarely, and more
- * rarely the longer the router stays away. */
-static const int64_t RETRY_S[] = {30, 60, 120, 300};
-#define RETRY_STEPS (sizeof RETRY_S / sizeof RETRY_S[0])
 
 static const char *TAG = "gb";
 static EventGroupHandle_t s_events;
 static atomic_uint s_channel;
 static atomic_bool s_scanning;
 static esp_timer_handle_t s_retry;
-static unsigned s_retry_step; /* event task only */
+static gb_join_t s_join;     /* event task only */
+static bool s_joined;        /* event task only: GOT_IP since the last disconnect */
 
 /* Every join attempt goes through here so gb_net_scanning() knows the radio may be away. */
 static esp_err_t start_connect(void)
@@ -39,11 +36,16 @@ static void retry(void *arg)
     (void)start_connect();
 }
 
-static void schedule_retry(void)
+/* A refused first join (the access point still holds us from before a reset) is retried in 2 s;
+ * a reconnect scan takes the radio off the beacon channel, so later retries back off. */
+static void schedule_retry(int reason)
 {
+    unsigned fast_try;
+    const uint32_t ms = gb_join_on_fail(&s_join, s_joined, &fast_try);
+    s_joined = false;
+    if (fast_try != 0) ESP_LOGW(TAG, "wifi: join failed (reason %d), retry %u/%u", reason, fast_try, GB_JOIN_FAST_TRIES);
     esp_timer_stop(s_retry);
-    esp_timer_start_once(s_retry, RETRY_S[s_retry_step] * 1000000LL);
-    if (s_retry_step + 1 < RETRY_STEPS) s_retry_step++;
+    esp_timer_start_once(s_retry, ms * 1000LL);
 }
 
 static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
@@ -56,13 +58,14 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         }
         xEventGroupClearBits(s_events, CONNECTED_BIT);
         atomic_store(&s_scanning, false);
-        schedule_retry();
+        schedule_retry(d->reason);
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         wifi_ap_record_t ap;
         const uint8_t ch = esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.primary : 0;
         atomic_store(&s_channel, ch);
         atomic_store(&s_scanning, false);
-        s_retry_step = 0;
+        gb_join_on_ip(&s_join);
+        s_joined = true;
         ESP_LOGI(TAG, "wifi: connected ch=%u", ch);
         xEventGroupSetBits(s_events, CONNECTED_BIT);
     }
@@ -71,6 +74,7 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 esp_err_t gb_net_connect(const char *ssid, const char *pass, const uint8_t *bssid_or_null, uint8_t *channel_out)
 {
     s_events = xEventGroupCreate();
+    gb_join_init(&s_join);
     const esp_timer_create_args_t targs = {.callback = retry, .name = "wifi-retry"};
     ESP_ERROR_CHECK(esp_timer_create(&targs, &s_retry));
     ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, WIFI_EVENT_STA_DISCONNECTED, on_event, NULL));

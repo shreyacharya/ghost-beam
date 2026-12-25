@@ -24,7 +24,10 @@ def load(path):
             parts = line[i:].strip().split(",")
             if len(parts) != 9:
                 continue
-            t.append(int(parts[2]) / 1000.0)
+            now = int(parts[2]) / 1000.0
+            if t and now < t[-1]:  # board reset: break the line instead of drawing back to 0
+                t.append(float("nan")), score.append(float("nan")), drop.append(float("nan")), state.append("")
+            t.append(now)
             score.append(float(parts[5]))
             drop.append(float(parts[6]))
             state.append(parts[7])
@@ -61,7 +64,7 @@ def main() -> int:
     ax2.set_xlabel("board time (s)")
     fig.tight_layout()
     fig.savefig(out, dpi=120)
-    print(f"{len(t)} frames, {len(crossings)} crossings -> {out}")
+    print(f"{len(state) - state.count('')} frames, {len(crossings)} crossings -> {out}")
     return 0
 
 

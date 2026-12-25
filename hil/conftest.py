@@ -14,7 +14,7 @@ import pytest
 import serial
 
 PORTS = {"node-a": "/dev/gb-node-a", "node-b": "/dev/gb-node-b"}
-BAUD = 115200
+BAUD = 921600  # matches CONFIG_ESP_CONSOLE_UART_BAUDRATE
 
 
 def pytest_addoption(parser):
@@ -93,6 +93,15 @@ class Board:
                 raise AssertionError(f"{self.role}: /{pattern}/ not seen within {timeout} s; "
                                      f"recent output:\n{self.text[-800:]}")
             self._pump()
+
+    def read_for(self, seconds: float) -> str:
+        """Collect output for a fixed time; returns only what arrived in that time."""
+        start = len(self.text)
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            self._pump()
+        self.cursor = len(self.text)
+        return self.text[start:]
 
     def close(self) -> None:
         self.ser.close()

@@ -102,7 +102,9 @@ node-b joins the router and the beacon link follows the router's channel: node-a
 | Doorway changed | still obstructed after 5 min: node-b recalibrates and learns it as the empty doorway, armed or not |
 | Armed / Disarmed | button, after the exit delay |
 
-Press BOOT to arm: the LED blinks at 2 Hz for the 30 s exit delay, then blips every 2 s while armed. Press again to disarm. Arming survives a power cut.
+Press BOOT to arm: the LED blinks at 2 Hz for the 30 s exit delay, then blips every 2 s while armed. Press again to disarm. Arming survives a power cut. A press counts when the button is released.
+
+Hold BOOT for 3 s to re-learn the empty doorway, for example after moving a board: the LED switches to the 1 Hz calibrating blink while you still hold it; step out of the doorway and it settles in about 10 s. Holding never changes the arming state and sends no notice.
 
 ### Tuning
 

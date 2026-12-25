@@ -49,3 +49,4 @@ set_tests_properties(replay_synthetic PROPERTIES FIXTURES_REQUIRED synthetic
 add_unity_test(test_chan SOURCES ${GB_CORE}/src/gb_chan.c ${GB_CORE}/src/gb_policy.c INCLUDES ${GB_CORE}/include)
 add_unity_test(test_mac SOURCES ${GB_CORE}/src/gb_mac.c INCLUDES ${GB_CORE}/include)
 add_unity_test(test_join SOURCES ${GB_CORE}/src/gb_join.c INCLUDES ${GB_CORE}/include)
+add_unity_test(test_press SOURCES ${GB_CORE}/src/gb_press.c INCLUDES ${GB_CORE}/include)

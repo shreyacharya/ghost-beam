@@ -15,6 +15,7 @@
 #include "gb/gb_csvline.h"
 #include "gb/gb_detector.h"
 #include "gb/gb_policy.h"
+#include "gb/gb_press.h"
 #include "gb/gb_frame.h"
 #include "gb_radio.h"
 #include "net.h"
@@ -25,6 +26,7 @@
 #include "sdkconfig.h"
 
 static const char *TAG = "gb";
+#define RELEARN_HOLD_MS 3000 /* hold BOOT this long to re-learn the empty doorway */
 static const uint8_t s_mac_a[6] = GB_MAC_A;
 static _Atomic uint32_t s_seq;
 static atomic_uint s_gaps;
@@ -81,6 +83,7 @@ typedef struct {
     gb_arm_t arm;
     gb_policy_t policy;
     gb_notice_t notice;
+    gb_press_fsm_t press;   /* BOOT button: short = arm/disarm, 3 s hold = re-learn */
     uint8_t channel;        /* last router channel seen */
     bool was_scanning;      /* gb_net_scanning() on the previous pass */
     unsigned frames;        /* in the current 5 s link window */
@@ -107,6 +110,7 @@ static void start_board(node_b_t *b)
     gb_arm_init(&b->arm, gb_store_armed());
     ESP_LOGI(TAG, "boot: armed=%d", gb_arm_is_armed(&b->arm) ? 1 : 0);
     gb_button_init(CONFIG_GB_BUTTON_GPIO);
+    gb_press_init(&b->press, RELEARN_HOLD_MS);
     gb_hooks_start();
 }
 
@@ -171,7 +175,12 @@ static void follow_channel(node_b_t *b)
 static void handle_arming(node_b_t *b, uint64_t now_ms)
 {
     gb_arm_event_t aev;
-    if (gb_button_pressed(now_ms)) {
+    const gb_press_t p = gb_press_update(&b->press, gb_button_down(now_ms), now_ms);
+    if (p == GB_PRESS_LONG) {
+        ESP_LOGI(TAG, "button: re-learn");
+        gb_det_recalibrate(&b->det);
+    }
+    if (p == GB_PRESS_SHORT) {
         aev = gb_arm_toggle(&b->arm, now_ms);
         gb_store_set_armed(gb_arm_persisted(&b->arm));
     } else {

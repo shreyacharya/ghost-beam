@@ -84,3 +84,21 @@ def test_obstruction_and_cleared(node_b, disarmed, record_property):
     node_b.expect(r"event: OBSTRUCTION\b", timeout=32)
     record_property("obstruction_after_s", round(time.monotonic() - t0, 1))
     node_b.expect(r"event: OBSTRUCTION_CLEARED", timeout=8)
+
+
+def test_long_press_relearns_without_arming(node_b, disarmed, record_property):
+    """Holding BOOT 3 s re-learns the empty doorway and leaves arming alone."""
+    node_b.read_for(0.1)
+    start = len(node_b.text)
+    node_b.ser.dtr = True                    # hold BOOT; keep reading so no output is lost
+    try:
+        t0 = time.monotonic()
+        node_b.expect(r"button: re-learn", timeout=5)
+        held = time.monotonic() - t0
+    finally:
+        node_b.ser.dtr = False
+    record_property("relearn_after_s", round(held, 2))
+    assert 2.9 <= held <= 3.6, f"re-learn after {held:.2f} s of holding"
+    node_b.expect(r"CSV,det,[^\n]*,CALIBRATING,0", timeout=2)
+    node_b.expect(r"event: CALIBRATION_DONE", timeout=120)
+    assert "arm: " not in node_b.text[start:], "a long press changed the arming state"

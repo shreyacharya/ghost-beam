@@ -2,6 +2,8 @@
 
 A camera-free doorway sensor. Two ESP32 boards sit on either side of a doorway and exchange Wi-Fi packets 100 times a second. A person walking through changes the radio channel between them; the receiving board sees the change in Wi-Fi Channel State Information (CSI), flashes an LED and, when armed, sends a phone notification through [ntfy](https://ntfy.sh). No camera, no microphone, nothing worn.
 
+![A person walks through the doorway between node-a and node-b; the signal score jumps over the alarm line, node-b's LED flashes and the phone shows a Doorway crossing alert](docs/ghost-beam.gif)
+
 ```
         wall                       wall
    ┌────────┐                   ┌────────┐

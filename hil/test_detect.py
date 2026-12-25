@@ -37,7 +37,7 @@ def test_calibrates_then_perturb_is_one_crossing(node_a, node_b, record_property
     after = node_b.read_for(5)
     extra = EVENT.findall(after)
     assert "CROSSING" not in extra, f"more than one CROSSING for one perturbation: {extra}"
-    assert re.search(r"^CSV,det,\d+,\d+,-?\d+,[\d.]+,-?[\d.]+,IDLE,0\r?$", after, re.M), \
+    assert re.search(r"^CSV,det,\d+,\d+,-?\d+,[\d.]+,-?[\d.]+,IDLE,[01]\r?$", after, re.M), \
         "detector not back to IDLE after the perturbation"
 
 

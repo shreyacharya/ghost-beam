@@ -22,7 +22,7 @@ static float pct(const unsigned long *hist, unsigned long total, double q)
 }
 
 typedef struct {
-    unsigned long counts[7];
+    unsigned long counts[GB_EV_RECALIBRATING + 1];
     unsigned long hist[HIST_BINS];
     unsigned long scored;
     float max_score;

@@ -13,6 +13,22 @@ static bool notice(gb_notice_t *out, const char *title, const char *message, uin
 
 void gb_policy_init(gb_policy_t *p) { memset(p, 0, sizeof *p); }
 
+/* Notices about the doorway itself: sent whether armed or not. */
+static bool doorway_notice(gb_event_t e, gb_notice_t *out)
+{
+    switch (e) {
+    case GB_EV_OBSTRUCTION:
+        return notice(out, "Obstruction", "Something has been in the doorway for 30 s", 4);
+    case GB_EV_OBSTRUCTION_CLEARED:
+        return notice(out, "Obstruction cleared", "The doorway is clear again", 3);
+    case GB_EV_RECALIBRATING:
+        return notice(out, "Doorway changed",
+                      "Something stayed in the doorway for 5 min; learning it as the new empty doorway", 4);
+    default:
+        return false;
+    }
+}
+
 bool gb_policy_on_event(gb_policy_t *p, gb_event_t e, uint64_t now_ms, bool armed, gb_notice_t *out)
 {
     switch (e) {
@@ -33,12 +49,8 @@ bool gb_policy_on_event(gb_policy_t *p, gb_event_t e, uint64_t now_ms, bool arme
         p->loss_sent = false;
         return sent ? notice(out, "Link restored", "Beacon back; recalibrating", 3) : false;
     }
-    case GB_EV_OBSTRUCTION:
-        return notice(out, "Obstruction", "Something has been in the doorway for 30 s", 4);
-    case GB_EV_OBSTRUCTION_CLEARED:
-        return notice(out, "Obstruction cleared", "The doorway is clear again", 3);
     default:
-        return false;
+        return doorway_notice(e, out);
     }
 }
 

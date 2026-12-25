@@ -79,6 +79,7 @@ Test commands (typed into node-b's console, used by the rig; `CONFIG_GB_TEST_HOO
 | `test raw on` / `test raw off` | also print `CSV,raw,<t_ms>,<seq>,<rssi>,<amp0>,...,<amp63>` per frame |
 | `test perturb <ms>` | reshape the measured CSI for `<ms>` the way a body does: a fake crossing that tests detector, LED and alerts, not the radio |
 | `test notify-fail on` / `off` | send notices to an unreachable address, to test the failure path |
+| `test wifi-drop` | drop the router link; node-b rejoins on its next retry (30 s) |
 
 Replay a raw recording through the detector on the PC (for tuning `gb_params_default()`; the nightly rig run saves 10 min recordings as `raw-<date>.csv` in its `hil-results` artifact):
 
@@ -90,7 +91,7 @@ build/host/gb_replay raw-2026-12-26.csv        # optional 2nd argument: another 
 
 Wi-Fi and phone-alert settings stay out of git: copy `sdkconfig.defaults.local.example` to `sdkconfig.defaults.local`, fill in a 2.4 GHz network and a long random ntfy topic, delete `build/node-b/sdkconfig` so the new defaults apply, rebuild and flash node-b. Install the ntfy app and subscribe to the same topic. With no SSID or topic, node-b runs LED-only.
 
-node-b joins the router and the beacon link follows the router's channel: node-a notices missing ACKs and searches channels 1-13 (`chan: <n>` in its log).
+node-b joins the router and the beacon link follows the router's channel: node-a notices missing ACKs and searches channels 1-13 (`chan: <n>` in its log). If the router goes away, node-b retries after 30 s, 60 s, 120 s, then every 5 min; the detector keeps its baseline while node-b scans for the router, and over any beacon gap shorter than 10 s.
 
 | Notice | When |
 |---|---|
@@ -98,6 +99,7 @@ node-b joins the router and the beacon link follows the router's channel: node-a
 | Doorway crossing | armed only, at most one per 30 s |
 | Link lost / Link restored | node-a silent for 10 s; restored only follows a lost |
 | Obstruction / Obstruction cleared | something in the doorway for 30 s, armed or not |
+| Doorway changed | still obstructed after 5 min: node-b recalibrates and learns it as the empty doorway, armed or not |
 | Armed / Disarmed | button, after the exit delay |
 
 Press BOOT to arm: the LED blinks at 2 Hz for the 30 s exit delay, then blips every 2 s while armed. Press again to disarm. Arming survives a power cut.
@@ -163,7 +165,7 @@ A pure data table may go over the line limit with a `/* #lizard forgives */` com
 ```sh
 pip install lizard==1.26.2
 lizard main components/gb_core -C 10 -L 50 -a 5 -End -T max_nesting_depth=3 -w
-lizard tools hil -C 10 -L 50 -a 5 -w
+lizard tools hil tests/py -C 10 -L 50 -a 5 -w
 ```
 
 ## Host unit tests
@@ -177,7 +179,7 @@ ctest --test-dir build/host --output-on-failure
 
 ## Test rig (HIL)
 
-A Raspberry Pi with both boards on its USB ports runs `hil/` after every push: GitHub builds the firmware, then the Pi flashes both boards and checks their serial output. node-b's Wi-Fi and ntfy settings come from the Pi (`/etc/ghost-beam-hil.env`), are written to node-b's NVS at flash time and masked in uploaded logs; notices go to the Pi's own ntfy server. The Pi resets and controls the boards through the USB-serial lines, with no extra wiring.
+A Raspberry Pi with both boards on its USB ports runs `hil/` after every push: GitHub builds the firmware, then the Pi flashes both boards and checks their serial output. node-b's Wi-Fi and ntfy settings come from the Pi (`/etc/ghost-beam-hil.env`), are written to node-b's NVS at flash time and masked in uploaded logs; notices go to the Pi's own ntfy server. The rig also pins node-b to the Pi's own access point (`HIL_WIFI_BSSID`), because the office network has the same name on access points that cannot reach each other. The Pi resets and controls the boards through the USB-serial lines, with no extra wiring.
 
 | Pi USB port | Device name | Role |
 |---|---|---|

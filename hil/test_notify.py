@@ -34,11 +34,18 @@ def wait_notice(title: str, since: float, timeout: float) -> float:
     raise AssertionError(f"no '{title}' notice within {timeout} s; got {notices(since)}")
 
 
+def wait_ready(node_b) -> None:
+    """Call after `wifi: connected` has matched. A join slower than the firmware's 15 s wait prints
+    `node-b ready` first, behind expect's cursor, so look there before waiting for it."""
+    if not node_b.seen(r"node-b ready"):
+        node_b.expect(r"node-b ready", timeout=10)
+
+
 def boot_b(node_b) -> bool:
     node_b.reset()
     armed = node_b.expect(r"boot: armed=([01])", timeout=5).group(1) == "1"
     node_b.expect(r"wifi: connected ch=\d+", timeout=20)
-    node_b.expect(r"node-b ready", timeout=10)
+    wait_ready(node_b)
     return armed
 
 
@@ -66,7 +73,23 @@ def ready(node_a, node_b):
 
 def test_boot_sends_sensor_started(node_b, ready, record_property):
     record_property("sensor_started_s", round(wait_notice("Sensor started", ready - 1, 30), 1))
-    assert node_b.expect(r"notify: sent Sensor started", timeout=5)
+    node_b.read_for(1)                       # the log line follows the server's reply
+    # The fixture's CALIBRATION_DONE wait has usually moved the cursor past this line already.
+    assert node_b.seen(r"notify: sent Sensor started"), "ntfy has the notice but node-b did not log it"
+
+
+def test_reset_joins_wifi_quickly(node_b, record_property):
+    """An access point that still holds node-b from before a reset refuses the first auth: the
+    fast join retries must get node-b on Wi-Fi well within the 15 s wait, every time."""
+    joins = []
+    for _ in range(3):
+        t0 = time.monotonic()
+        node_b.reset()
+        node_b.expect(r"wifi: connected ch=\d+", timeout=20)
+        joins.append(round(time.monotonic() - t0, 1))
+        wait_ready(node_b)
+    record_property("wifi_join_max_s", max(joins))
+    assert max(joins) <= 12, f"seconds from reset to wifi: connected: {joins}"
 
 
 def test_armed_crossing_one_notice_per_30s(node_b, ready, record_property):
@@ -115,6 +138,22 @@ def test_link_loss_long_notified_short_silent(node_a, node_b, ready, record_prop
     node_b.read_for(12)
     got = notices(t1)
     assert "Link lost" not in got and "Link restored" not in got, f"a 5 s loss was notified: {got}"
+
+
+def test_wifi_reconnect_does_not_blind_detector(node_b, ready):
+    """A dropped router link and the reconnect scan 30 s later must not look like node-a going
+    away: no LINK_LOST, no recalibration, and crossings are still seen afterwards."""
+    node_b.read_for(1)
+    node_b.send("test wifi-drop")
+    node_b.expect(r"test: wifi-drop", timeout=2)
+    start = len(node_b.text)
+    node_b.expect(r"wifi: connected ch=\d+", timeout=45)
+    window = node_b.text[start:node_b.cursor]
+    assert "event: LINK_LOST" not in window, "the Wi-Fi reconnect scan was reported as a link loss"
+    assert "event: CALIBRATION_DONE" not in window, "the detector recalibrated over a Wi-Fi reconnect"
+    node_b.read_for(1)
+    node_b.send("test perturb 600")
+    node_b.expect(r"event: CROSSING", timeout=1)
 
 
 def test_unreachable_server_fails_detector_keeps_running(node_b, ready):

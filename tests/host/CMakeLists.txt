@@ -47,3 +47,5 @@ add_test(NAME replay_synthetic COMMAND gb_replay ${SYNTH})
 set_tests_properties(replay_synthetic PROPERTIES FIXTURES_REQUIRED synthetic
     PASS_REGULAR_EXPRESSION "calibrations=1 crossings=1 obstructions=0")
 add_unity_test(test_chan SOURCES ${GB_CORE}/src/gb_chan.c ${GB_CORE}/src/gb_policy.c INCLUDES ${GB_CORE}/include)
+add_unity_test(test_mac SOURCES ${GB_CORE}/src/gb_mac.c INCLUDES ${GB_CORE}/include)
+add_unity_test(test_join SOURCES ${GB_CORE}/src/gb_join.c INCLUDES ${GB_CORE}/include)

@@ -2,7 +2,7 @@
 
 A camera-free doorway sensor. Two ESP32 boards sit on either side of a doorway and exchange Wi-Fi packets. A person walking through changes the radio channel between them; the receiving board reads the change from Wi-Fi Channel State Information (CSI), flashes an LED and, when armed, sends a phone notification.
 
-Written in C on ESP-IDF v5.4.1 as a learning project. Work in progress: node-a beacons at 100 Hz over ESP-NOW and node-b streams raw CSI; detection comes next.
+Written in C on ESP-IDF v5.4.1 as a learning project. Work in progress: node-a beacons at 100 Hz over ESP-NOW; node-b runs the crossing detector on the CSI and shows it on the LED. Arming and phone alerts come next.
 
 ## Layout
 
@@ -29,11 +29,35 @@ powershell -File tools/idf.ps1 -Role node-a -Port COM5 flash monitor
 
 The wrapper sets up ESP-IDF, so it also works from Git Bash. The serial console runs at **921600 baud** (node-b prints about 32 KB/s of CSI lines); `idf.py monitor` picks that up by itself, and the chip's first ROM boot lines (always 115200) look garbled, which is normal.
 
-Save node-b's raw CSI for a while (one line per received beacon, `CSV,raw,<t_ms>,<seq>,<rssi>,<amp0>,...,<amp63>`):
+node-b prints one detector line per received beacon, `CSV,det,<t_ms>,<seq>,<rssi>,<score>,<rssi_drop>,<state>,<armed>`, and `event: <name>` log lines (`CALIBRATION_DONE`, `CROSSING`, `OBSTRUCTION`, `LINK_LOST`, ...). After a reset it calibrates: it waits until the doorway has been steady for 10 s (LED blinking at 1 Hz), then the LED goes off and crossings flash it for half a second.
+
+| LED | Meaning |
+|---|---|
+| off | watching, nothing happening |
+| 1 Hz blink | calibrating |
+| solid 0.5 s | crossing |
+| fast blink | something has stood in the doorway for 30 s |
+| double blink | no beacons from node-a |
+
+Capture and plot (captures go in the untracked `bench/` folder):
 
 ```powershell
 pip install -r tools/requirements.txt
-python tools/capture.py COM6 30 bench/raw-30s.csv
+python tools/capture.py COM6 180 bench/cross-20.csv
+python tools/plot.py bench/cross-20.csv          # writes bench/cross-20.png
+```
+
+Test commands (typed into node-b's console, used by the rig; `CONFIG_GB_TEST_HOOKS`, on by default):
+
+| Command | Effect |
+|---|---|
+| `test raw on` / `test raw off` | also print `CSV,raw,<t_ms>,<seq>,<rssi>,<amp0>,...,<amp63>` per frame |
+| `test perturb <ms>` | reshape the measured CSI for `<ms>` the way a body does: a fake crossing that tests detector, LED and alerts, not the radio |
+
+Replay a raw recording through the detector on the PC (for tuning `gb_params_default()`; the nightly rig run saves 10 min recordings as `raw-<date>.csv` in its `hil-results` artifact):
+
+```sh
+build/host/gb_replay raw-2026-12-26.csv        # optional 2nd argument: another threshold
 ```
 
 Wi-Fi and phone-alert settings stay out of git: copy `sdkconfig.defaults.local.example` to `sdkconfig.defaults.local` and fill it in.
@@ -66,6 +90,9 @@ GitHub → **Actions → hil → Run workflow**:
 | tests | only tests matching this pytest `-k` filter, e.g. `node_a`; empty = all |
 | repeat | run 1–20 passes; the run page shows e.g. `7/10 passes` |
 | flash | on: flash the boards first (pass 1 only); off: test what is already on them |
+| marker | `not slow` (default, a few minutes) or `slow`: 1 h idle check and a 10 min raw CSI recording |
+
+Every night at 02:00 IST, CI builds `dev` and runs the `slow` tests on the rig.
 
 Or re-run only the `hil` job of an existing CI run. On the Pi by hand: `pytest hil/ --fw <folder with fw-node-a/ and fw-node-b/>`, or `--no-flash`.
 

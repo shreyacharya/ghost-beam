@@ -18,7 +18,7 @@ import serial
 
 PORTS = {"node-a": "/dev/gb-node-a", "node-b": "/dev/gb-node-b"}
 RIG_ENV = Path("/etc/ghost-beam-hil.env")  # root:hil 640, never copied into results
-NVS_OFFSET, NVS_SIZE = "0x9000", "0x6000"  # partitions_singleapp.csv
+NVS_OFFSET, NVS_SIZE = "0x9000", "0x6000"  # partitions_singleapp_large.csv
 
 
 def rig_env() -> dict:
@@ -36,13 +36,19 @@ def rig_env() -> dict:
 
 def _secrets() -> list:
     env = rig_env()
-    return [v for v in (env.get(k) for k in ("HIL_WIFI_SSID", "HIL_WIFI_PASS", "HIL_NTFY_TOPIC")) if v]
+    keys = ("HIL_WIFI_SSID", "HIL_WIFI_PASS", "HIL_NTFY_TOPIC", "HIL_WIFI_BSSID")
+    return [v for v in (env.get(k) for k in keys) if v]
+
+
+# Any MAC address except the boards' own fixed ones (02:57:54:...): access points around the
+# rig (an office) show up in IDF driver lines and must not reach uploaded logs.
+_MAC = re.compile(r"\b(?!02:57:54:)[0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2}){5}\b")
 
 
 def mask(text: str, secrets: list) -> str:
     for s in secrets:
         text = text.replace(s, "***")
-    return text
+    return _MAC.sub("**:**:**:**:**:**", text)
 BAUD = 921600  # matches CONFIG_ESP_CONSOLE_UART_BAUDRATE
 
 
@@ -67,7 +73,7 @@ def flash(role: str, fwdir: Path, log: Path) -> None:
     for offset, path in sorted(args["flash_files"].items(), key=lambda kv: int(kv[0], 16)):
         cmd += [offset, str(fwdir / path)]
     run = subprocess.run(cmd, capture_output=True, text=True)
-    log.write_text(" ".join(cmd) + "\n" + run.stdout + run.stderr)
+    log.write_text(mask(" ".join(cmd) + "\n" + run.stdout + run.stderr, _secrets()))
     assert run.returncode == 0, f"flashing {role} failed (exit {run.returncode}), see {log}"
 
 

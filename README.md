@@ -116,7 +116,7 @@ ctest --test-dir build/host --output-on-failure
 
 ## Test rig (HIL)
 
-A Raspberry Pi with both boards on its USB ports runs `hil/` after every push: GitHub builds the firmware, then the Pi flashes both boards and checks their serial output. node-b's Wi-Fi and ntfy settings come from the Pi (`/etc/ghost-beam-hil.env`), are written to node-b's NVS at flash time and masked in uploaded logs; notices go to the Pi's own ntfy server. The Pi resets and controls the boards through the USB-serial lines, with no extra wiring.
+A Raspberry Pi with both boards on its USB ports runs `hil/` after every push: GitHub builds the firmware, then the Pi flashes both boards and checks their serial output. node-b's Wi-Fi and ntfy settings come from the Pi (`/etc/ghost-beam-hil.env`), are written to node-b's NVS at flash time and masked in uploaded logs; notices go to the Pi's own ntfy server. The rig also pins node-b to the Pi's own access point (`HIL_WIFI_BSSID`), because the office network has the same name on access points that cannot reach each other. The Pi resets and controls the boards through the USB-serial lines, with no extra wiring.
 
 | Pi USB port | Device name | Role |
 |---|---|---|

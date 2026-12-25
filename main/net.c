@@ -44,7 +44,7 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     }
 }
 
-esp_err_t gb_net_connect(const char *ssid, const char *pass, uint8_t *channel_out)
+esp_err_t gb_net_connect(const char *ssid, const char *pass, const uint8_t *bssid_or_null, uint8_t *channel_out)
 {
     s_events = xEventGroupCreate();
     const esp_timer_create_args_t targs = {.callback = retry, .name = "wifi-retry"};
@@ -57,6 +57,11 @@ esp_err_t gb_net_connect(const char *ssid, const char *pass, uint8_t *channel_ou
     strncpy((char *)cfg.sta.password, pass, sizeof cfg.sta.password);
     cfg.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
     cfg.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+    if (bssid_or_null != NULL) {
+        cfg.sta.bssid_set = true;
+        memcpy(cfg.sta.bssid, bssid_or_null, sizeof cfg.sta.bssid);
+        ESP_LOGI(TAG, "wifi: pinned to one access point");
+    }
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &cfg));
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
     ESP_ERROR_CHECK(esp_wifi_connect());

@@ -116,7 +116,8 @@ static void start_alerts(void)
     gb_cfg_load(&cfg);
     uint8_t channel = CONFIG_GB_CHANNEL;
     if (cfg.ssid[0] != '\0' && cfg.topic[0] != '\0') {
-        (void)gb_net_connect(cfg.ssid, cfg.pass, &channel); /* keeps retrying if it times out */
+        const uint8_t *bssid = cfg.bssid_set ? cfg.bssid : NULL;
+        (void)gb_net_connect(cfg.ssid, cfg.pass, bssid, &channel); /* keeps retrying if it times out */
         gb_notify_start(cfg.server, cfg.topic);
     } else {
         ESP_LOGI(TAG, "wifi: off, LED only (no SSID or topic), ch=%d", CONFIG_GB_CHANNEL);

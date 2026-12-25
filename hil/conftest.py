@@ -88,6 +88,8 @@ def flash_settings(log: Path) -> bool:
             w.writerow(["pass", "data", "string", env.get("HIL_WIFI_PASS", "")])
             w.writerow(["server", "data", "string", env.get("HIL_NTFY_URL", "")])
             w.writerow(["topic", "data", "string", env["HIL_NTFY_TOPIC"]])
+            if env.get("HIL_WIFI_BSSID"):
+                w.writerow(["bssid", "data", "string", env["HIL_WIFI_BSSID"]])
         os.chmod(src, 0o600)
         gen = subprocess.run([sys.executable, "-m", "esp_idf_nvs_partition_gen", "generate", str(src), str(img),
                               NVS_SIZE], capture_output=True, text=True)

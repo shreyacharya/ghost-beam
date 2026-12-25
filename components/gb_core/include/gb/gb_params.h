@@ -14,6 +14,8 @@ typedef struct {
     uint32_t obstruct_ms;     /* above threshold this long = obstruction */
     float adapt_rate;         /* baseline drift per quiet frame */
     uint32_t link_timeout_ms; /* no frame this long = link lost */
+    uint32_t relink_keep_ms;  /* link back within this of the last frame: keep the baseline */
+    uint32_t obstruct_recal_ms; /* obstructed this long (since the score went up) = recalibrate */
 } gb_params_t;
 
 gb_params_t gb_params_default(void);

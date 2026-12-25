@@ -16,8 +16,7 @@ def boot_b(node_b) -> bool:
     """Reset node-b; returns the stored arming state it reports."""
     node_b.reset()
     m = node_b.expect(r"boot: armed=([01])", timeout=5)
-    node_b.expect(r"test: hooks on", timeout=5)
-    node_b.read_for(0.8)  # the firmware ignores the button for the first 1 s after boot
+    node_b.expect(r"node-b ready", timeout=25)  # after Wi-Fi; the button is polled from here on
     return m.group(1) == "1"
 
 
@@ -71,7 +70,10 @@ def test_link_lost_and_restored(node_a, node_b, disarmed, record_property):
     node_b.read_for(1)
     node_a.hold_reset(False)
     node_b.expect(r"event: LINK_RESTORED", timeout=5)
-    node_b.expect(r"event: CALIBRATION_DONE", timeout=120)
+    # a few seconds without node-a on the same channel: the baseline is kept, no recalibration
+    after = node_b.read_for(3)
+    assert "event: CALIBRATION_DONE" not in after, "a short link loss threw the baseline away"
+    assert re.search(r"^CSV,det,.*,IDLE,[01]\r?$", after, re.M), "detector not IDLE after a short link loss"
 
 
 def test_obstruction_and_cleared(node_b, disarmed, record_property):

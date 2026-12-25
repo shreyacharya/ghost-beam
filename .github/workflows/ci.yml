@@ -19,6 +19,22 @@ jobs:
         with:
           submodules: true
 
+      # Function size rule (README "Code rules"): C gets all four limits; Python gets lines,
+      # complexity and parameters (lizard counts list comprehensions as nesting).
+      - name: Function size and complexity
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null   # the IDF venv takes pip installs
+          pip install -q lizard==1.26.2
+          lizard main components/gb_core -C 10 -L 50 -a 5 -End -T max_nesting_depth=3 -w
+          lizard tools hil tests/py -C 10 -L 50 -a 5 -w
+
+      - name: Python unit tests
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          pip install -q pyserial pytest && python -m pytest -q tests/py
+
       - name: Host unit tests
         shell: bash
         run: |

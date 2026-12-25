@@ -57,6 +57,18 @@ static void test_obstruction_even_disarmed(void)
     TEST_ASSERT_EQUAL_UINT8(3, N.priority);
 }
 
+static void test_recalibrating_notice_always(void)
+{
+    gb_policy_init(&P);
+    TEST_ASSERT_TRUE(gb_policy_on_event(&P, GB_EV_RECALIBRATING, 0, false, &N));
+    TEST_ASSERT_EQUAL_STRING("Doorway changed", N.title);
+    TEST_ASSERT_EQUAL_STRING("Something stayed in the doorway for 5 min; learning it as the new empty doorway",
+                             N.message);
+    TEST_ASSERT_EQUAL_UINT8(4, N.priority);
+    TEST_ASSERT_TRUE(gb_policy_on_event(&P, GB_EV_RECALIBRATING, 1, true, &N));
+    TEST_ASSERT_EQUAL_STRING("Doorway changed", N.title);
+}
+
 static void test_arm_disarm_notices(void)
 {
     gb_policy_init(&P);
@@ -80,6 +92,7 @@ int main(void)
     RUN_TEST(test_short_link_loss_silent);
     RUN_TEST(test_long_link_loss_lost_then_restored);
     RUN_TEST(test_obstruction_even_disarmed);
+    RUN_TEST(test_recalibrating_notice_always);
     RUN_TEST(test_arm_disarm_notices);
     return UNITY_END();
 }

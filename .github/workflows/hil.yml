@@ -75,7 +75,7 @@ jobs:
           json=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts?name=fw-node-a&per_page=100")
           pick=$(jq -r --arg b "$IN_BRANCH" '
-            [.artifacts[] | select(.expired == false and .workflow_run.head_branch == $b)]
+            [.artifacts[] | select(.expired == false and .workflow_run.head_branch == $b and .workflow_run.head_repository_id == .workflow_run.repository_id)]
             | sort_by(.created_at) | last
             | if . == null then "" else "\(.workflow_run.id) \(.workflow_run.head_sha)" end' <<< "$json")
           if [ -z "$pick" ]; then

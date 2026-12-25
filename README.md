@@ -72,7 +72,7 @@ python tools/capture.py COM6 180 bench/cross-20.csv
 python tools/plot.py bench/cross-20.csv          # writes bench/cross-20.png
 ```
 
-Test commands (typed into node-b's console, used by the rig; `CONFIG_GB_TEST_HOOKS`, on by default):
+Test commands (typed into node-b's console, used by the rig; `CONFIG_GB_TEST_HOOKS`, on by default, off in the deploy build):
 
 | Command | Effect |
 |---|---|
@@ -107,6 +107,25 @@ Press BOOT to arm: the LED blinks at 2 Hz for the 30 s exit delay, then blips ev
 ### Tuning
 
 Every detection setting lives in `gb_params_default()` (`components/gb_core/src/gb_params.c`); tune only there, re-run the host tests, rebuild. Capture a walk-through with `tools/capture.py`, look at it with `tools/plot.py`, or replay raw recordings through the detector with `gb_replay` and a different threshold.
+
+## Install at home
+
+At home the boards need no PC: node-a on any USB charger, node-b on another, and your 2.4 GHz Wi-Fi. The PC tools and the test rig are for development only.
+
+1. Put your Wi-Fi and ntfy topic in `sdkconfig.defaults.local` (see Phone alerts).
+2. Erase each board once. A board that has been on the test rig keeps the rig's Wi-Fi, access-point pin and saved channel in flash, and those win over the build; erasing also clears the armed state.
+   ```powershell
+   powershell -File tools/idf.ps1 -Role node-b -Port COM5 erase-flash
+   ```
+3. Flash the deploy build, which leaves out the console test commands. Do this for both roles.
+   ```powershell
+   powershell -File tools/idf.ps1 -Role node-a -Deploy -Port COM5 flash
+   powershell -File tools/idf.ps1 -Role node-b -Deploy -Port COM6 flash
+   ```
+4. Mount both boards firmly either side of the doorway, at about waist height, 0.8–2 m apart, so that cables cannot pull them. Moving a board later looks like someone standing in the doorway (see the Doorway changed notice).
+5. Power both with the doorway empty for about 10 s. node-b learns the empty doorway, then sends "Sensor started".
+
+Release builds (GitHub Releases, from a `v*` tag) are deploy builds of both roles, with no Wi-Fi settings: node-b runs LED-only until you build it yourself with `sdkconfig.defaults.local`.
 
 ## Results
 

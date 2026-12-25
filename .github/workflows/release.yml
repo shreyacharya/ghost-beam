@@ -1,0 +1,72 @@
+name: release
+
+# Push a tag such as v0.1.0 on main: builds both boards with the deploy settings (no test hooks)
+# and creates a GitHub Release with one zip per board. v0.x tags are marked as pre-releases.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.4.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Build node-a and node-b (deploy)
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          for role in node-a node-b; do
+            idf.py -B "build/$role-deploy" -D SDKCONFIG="$PWD/build/$role-deploy/sdkconfig" \
+                   -D GB_ROLE=$role -D GB_DEPLOY=1 -D IDF_TARGET=esp32 build
+            grep -q "^# CONFIG_GB_TEST_HOOKS is not set" "build/$role-deploy/sdkconfig"
+          done
+
+      - name: Package flash files
+        shell: bash
+        run: |
+          for role in node-a node-b; do
+            python3 - "$role" <<'PY'
+          import json, os, shutil, sys
+          role = sys.argv[1]
+          src, dst = f"build/{role}-deploy", f"dist/ghost-beam-{role}"
+          files = json.load(open(f"{src}/flasher_args.json"))["flash_files"].values()
+          for f in [*files, "flasher_args.json"]:
+              os.makedirs(os.path.dirname(f"{dst}/{f}"), exist_ok=True)
+              shutil.copy(f"{src}/{f}", f"{dst}/{f}")
+          shutil.make_archive(dst, "zip", dst)
+          PY
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-files
+          path: dist/*.zip
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+          path: dist
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          pre=""
+          case "$TAG" in v0.*) pre="--prerelease" ;; esac
+          gh release create "$TAG" dist/*.zip -R "$GITHUB_REPOSITORY" --generate-notes $pre \
+            --title "ghost-beam $TAG" \
+            --notes "Flash each zip with esptool using its flasher_args.json (see README, Install at home). These builds have no Wi-Fi settings: node-b runs LED-only until you build from source with your own sdkconfig.defaults.local."

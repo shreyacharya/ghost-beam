@@ -1,8 +1,33 @@
 # ghost-beam
 
-A camera-free doorway sensor. Two ESP32 boards sit on either side of a doorway and exchange Wi-Fi packets. A person walking through changes the radio channel between them; the receiving board reads the change from Wi-Fi Channel State Information (CSI), flashes an LED and, when armed, sends a phone notification.
+A camera-free doorway sensor. Two ESP32 boards sit on either side of a doorway and exchange Wi-Fi packets 100 times a second. A person walking through changes the radio channel between them; the receiving board sees the change in Wi-Fi Channel State Information (CSI), flashes an LED and, when armed, sends a phone notification through [ntfy](https://ntfy.sh). No camera, no microphone, nothing worn.
 
-Written in C on ESP-IDF v5.4.1 as a learning project. Work in progress: node-a beacons at 100 Hz over ESP-NOW; node-b runs the crossing detector on the CSI and shows it on the LED. The BOOT button arms it (30 s exit delay); when armed, crossings, link loss and obstructions reach your phone through [ntfy](https://ntfy.sh).
+```
+        wall                       wall
+   ┌────────┐                   ┌────────┐
+   │ node-a │ ))) beacons ))) → │ node-b │──── Wi-Fi ──→ router ──→ ntfy ──→ phone
+   └────────┘   100 per second  └────────┘
+        0.8 – 2 m apart, waist height; a person crossing changes the CSI node-b measures
+```
+
+Written in C on ESP-IDF v5.4.1 as a learning project.
+
+## Hardware
+
+| Part | Notes |
+|---|---|
+| 2 × ESP32-WROOM-32 dev boards | any board with a USB-serial chip and BOOT/EN buttons |
+| status LED | GPIO2 (the on-board LED on most dev boards) |
+| arm/disarm button | GPIO0, the BOOT button |
+| USB power for each board | a phone charger is enough |
+
+## How it works
+
+1. node-a sends a 12-byte ESP-NOW beacon to node-b every 10 ms, at HT20 MCS0 so each packet carries an OFDM training field (L-LTF).
+2. node-b's Wi-Fi driver reports the CSI of each beacon: 64 subcarrier amplitudes; 51 usable ones are kept.
+3. After a reset node-b calibrates: it waits for 10 steady seconds and learns the empty doorway's amplitude shape and its normal frame-to-frame noise.
+4. Each frame's score is its distance from that shape in noise units, smoothed; 3 frames above 3.0 is a crossing, 30 s above is an obstruction, 2 s without frames is a lost link.
+5. Arming and the alert policy decide which events become phone notices; the baseline slowly follows the room while nothing is happening.
 
 ## Layout
 
@@ -76,6 +101,42 @@ node-b joins the router and the beacon link follows the router's channel: node-a
 | Armed / Disarmed | button, after the exit delay |
 
 Press BOOT to arm: the LED blinks at 2 Hz for the 30 s exit delay, then blips every 2 s while armed. Press again to disarm. Arming survives a power cut.
+
+### Tuning
+
+Every detection setting lives in `gb_params_default()` (`components/gb_core/src/gb_params.c`); tune only there, re-run the host tests, rebuild. Capture a walk-through with `tools/capture.py`, look at it with `tools/plot.py`, or replay raw recordings through the detector with `gb_replay` and a different threshold.
+
+## Results
+
+From the test rig (boards about 1 m apart on a desk in an office, Wi-Fi on), CI runs 51735005145, 51739290166 and 51745527361:
+
+| Check | Result | Target |
+|---|---|---|
+| beacon link | 100 frames/s, 0 gaps, 0 queue drops | ≥ 95/s, < 1 % gaps |
+| calibration after reset | 10.0 – 14.1 s | ≤ 120 s |
+| fake crossing (`test perturb`) → `CROSSING` | 0.052 s, exactly one event | ≤ 0.3 s |
+| idle score on real office CSI (32 s) | p99 0.85, max 1.07 | threshold 3.0 |
+| 2 min idle | no events | none |
+| link lost after node-a stops | 2.06 s | ≤ 2.1 s |
+| exit delay | 29.8 s | 30 s |
+| obstruction | 30.0 s, then cleared | 30 s |
+| notice reaches ntfy | sent when node-b shares the Pi's access point | ≤ 5 s |
+
+Still to measure with a person in a real doorway:
+
+| Check | Result | Target |
+|---|---|---|
+| real walk-throughs detected | pending | ≥ 19 / 20 |
+| false crossings per idle hour | pending (nightly rig run) | ≤ 1 |
+| crossing → phone | pending | ≤ 5 s |
+
+## Limitations and next steps
+
+- No direction: it tells that someone crossed, not which way.
+- One doorway per pair of boards; several doorways need several pairs.
+- Tested on a desk and with a simulated body (`test perturb`); thresholds are not yet tuned on real walk-throughs.
+- A router channel change triggers a fresh calibration (about 10 s blind).
+- If the Wi-Fi has several access points that cannot reach each other, notices only work from the one that reaches the ntfy server.
 
 ## Code rules
 

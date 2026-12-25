@@ -18,25 +18,57 @@ static const char *TAG = "gb";
 static atomic_bool s_raw;
 static _Atomic int64_t s_perturb_until_us;
 
-static void handle(char *line)
+static void cmd_perturb(const char *arg)
 {
-    if (strncmp(line, "test perturb ", 13) == 0) {
-        const long ms = strtol(line + 13, NULL, 10);
-        if (ms > 0 && ms <= 600000) {
-            atomic_store(&s_perturb_until_us, esp_timer_get_time() + (int64_t)ms * 1000);
-            ESP_LOGI(TAG, "test: perturb %ld", ms);
+    const long ms = strtol(arg, NULL, 10);
+    if (ms <= 0 || ms > 600000) {
+        ESP_LOGW(TAG, "test: perturb needs 1-600000 ms");
+        return;
+    }
+    atomic_store(&s_perturb_until_us, esp_timer_get_time() + (int64_t)ms * 1000);
+    ESP_LOGI(TAG, "test: perturb %ld", ms);
+}
+
+static void set_raw(bool on)
+{
+    atomic_store(&s_raw, on);
+    ESP_LOGI(TAG, "test: raw %s", on ? "on" : "off");
+}
+
+static void set_notify_fail(bool on)
+{
+    gb_notify_force_fail(on);
+    ESP_LOGI(TAG, "test: notify-fail %s", on ? "on" : "off");
+}
+
+static void cmd_raw_on(const char *arg) { (void)arg; set_raw(true); }
+static void cmd_raw_off(const char *arg) { (void)arg; set_raw(false); }
+static void cmd_notify_fail_on(const char *arg) { (void)arg; set_notify_fail(true); }
+static void cmd_notify_fail_off(const char *arg) { (void)arg; set_notify_fail(false); }
+
+/* A command with takes_arg matches as a prefix; the rest of the line is its argument. */
+static const struct {
+    const char *name;
+    bool takes_arg;
+    void (*run)(const char *arg);
+} COMMANDS[] = {
+    {"test perturb ", true, cmd_perturb},
+    {"test raw on", false, cmd_raw_on},
+    {"test raw off", false, cmd_raw_off},
+    {"test notify-fail on", false, cmd_notify_fail_on},
+    {"test notify-fail off", false, cmd_notify_fail_off},
+};
+
+static void handle(const char *line)
+{
+    for (size_t i = 0; i < sizeof COMMANDS / sizeof COMMANDS[0]; i++) {
+        const size_t n = strlen(COMMANDS[i].name);
+        const bool match = COMMANDS[i].takes_arg ? strncmp(line, COMMANDS[i].name, n) == 0
+                                                 : strcmp(line, COMMANDS[i].name) == 0;
+        if (match) {
+            COMMANDS[i].run(line + n);
             return;
         }
-    } else if (strcmp(line, "test notify-fail on") == 0 || strcmp(line, "test notify-fail off") == 0) {
-        const bool on = strcmp(line + 17, "on") == 0;
-        gb_notify_force_fail(on);
-        ESP_LOGI(TAG, "test: notify-fail %s", on ? "on" : "off");
-        return;
-    } else if (strcmp(line, "test raw on") == 0 || strcmp(line, "test raw off") == 0) {
-        const bool on = line[9] == 'o' && line[10] == 'n';
-        atomic_store(&s_raw, on);
-        ESP_LOGI(TAG, "test: raw %s", on ? "on" : "off");
-        return;
     }
     ESP_LOGW(TAG, "test: unknown command '%s'", line);
 }

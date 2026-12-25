@@ -77,6 +77,34 @@ node-b joins the router and the beacon link follows the router's channel: node-a
 
 Press BOOT to arm: the LED blinks at 2 Hz for the 30 s exit delay, then blips every 2 s while armed. Press again to disarm. Arming survives a power cut.
 
+## Code rules
+
+Function size follows the job the function does, as a guide:
+
+| Function kind | Typical size |
+|---|---|
+| leaf / maths / predicate | 1-20 lines |
+| core logic / transform | 20-50 lines; split when two phases appear or nesting passes 2-3 levels |
+| orchestrator / state machine | a short list of calls; each case or stage kept small |
+| init / dispatch | split per subsystem; long only as a data table, never as repeated code |
+
+CI enforces hard limits with [lizard](https://github.com/terryyin/lizard) and fails the build on any breach:
+
+| Check | Limit | Applies to |
+|---|---|---|
+| lines per function | 50 | C and Python |
+| cyclomatic complexity | 10 | C and Python |
+| parameters | 5 | C and Python |
+| nesting depth | 3 | C (`main/`, `components/gb_core/`) |
+
+A pure data table may go over the line limit with a `/* #lizard forgives */` comment and a reason next to it; nothing else may.
+
+```sh
+pip install lizard==1.26.2
+lizard main components/gb_core -C 10 -L 50 -a 5 -End -T max_nesting_depth=3 -w
+lizard tools hil -C 10 -L 50 -a 5 -w
+```
+
 ## Host unit tests
 
 ```sh

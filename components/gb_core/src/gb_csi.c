@@ -44,3 +44,18 @@ float gb_csi_rms_dist(const float *a, const float *b, size_t n)
     }
     return sqrtf(acc / (float)n);
 }
+
+size_t gb_csi_select(const float *amps64, size_t n, float *out)
+{
+    if (n != 64) {
+        return 0;
+    }
+    size_t k = 0;
+    for (size_t i = 2; i <= 26; i++) {
+        out[k++] = amps64[i];
+    }
+    for (size_t i = 38; i <= 63; i++) {
+        out[k++] = amps64[i];
+    }
+    return k; /* GB_SELECTED_SC */
+}

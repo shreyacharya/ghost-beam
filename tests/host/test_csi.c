@@ -75,6 +75,25 @@ static void test_rms_dist(void)
     TEST_ASSERT_EQUAL_FLOAT(0.0f, gb_csi_rms_dist(a, b, 0));
 }
 
+static void test_select_keeps_51(void)
+{
+    float in[64], out[GB_SELECTED_SC];
+    for (int i = 0; i < 64; i++) in[i] = (float)i;
+    TEST_ASSERT_EQUAL(GB_SELECTED_SC, gb_csi_select(in, 64, out));
+    TEST_ASSERT_EQUAL_FLOAT(2.0f, out[0]);
+    TEST_ASSERT_EQUAL_FLOAT(26.0f, out[24]);
+    TEST_ASSERT_EQUAL_FLOAT(38.0f, out[25]);
+    TEST_ASSERT_EQUAL_FLOAT(63.0f, out[50]);
+}
+
+static void test_select_rejects_other_lengths(void)
+{
+    float in[128] = {0}, out[GB_SELECTED_SC];
+    TEST_ASSERT_EQUAL(0, gb_csi_select(in, 63, out));
+    TEST_ASSERT_EQUAL(0, gb_csi_select(in, 128, out));
+    TEST_ASSERT_EQUAL(0, gb_csi_select(in, 0, out));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -86,5 +105,7 @@ int main(void)
     RUN_TEST(test_normalize_all_zero);
     RUN_TEST(test_normalize_n_zero);
     RUN_TEST(test_rms_dist);
+    RUN_TEST(test_select_keeps_51);
+    RUN_TEST(test_select_rejects_other_lengths);
     return UNITY_END();
 }

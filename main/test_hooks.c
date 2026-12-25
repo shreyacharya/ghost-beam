@@ -12,6 +12,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "notify.h"
 
 static const char *TAG = "gb";
 static atomic_bool s_raw;
@@ -26,6 +27,11 @@ static void handle(char *line)
             ESP_LOGI(TAG, "test: perturb %ld", ms);
             return;
         }
+    } else if (strcmp(line, "test notify-fail on") == 0 || strcmp(line, "test notify-fail off") == 0) {
+        const bool on = strcmp(line + 17, "on") == 0;
+        gb_notify_force_fail(on);
+        ESP_LOGI(TAG, "test: notify-fail %s", on ? "on" : "off");
+        return;
     } else if (strcmp(line, "test raw on") == 0 || strcmp(line, "test raw off") == 0) {
         const bool on = line[9] == 'o' && line[10] == 'n';
         atomic_store(&s_raw, on);

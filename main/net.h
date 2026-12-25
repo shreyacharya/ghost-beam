@@ -1,0 +1,13 @@
+#pragma once
+/* node-b's Wi-Fi station link to the router, for phone notifications. */
+#include <stdint.h>
+
+#include "esp_err.h"
+
+/* Join the network (power save stays off) and wait up to 15 s. On success *channel_out is the
+ * router's channel, which the ESP-NOW link then follows. Reconnects on its own afterwards and
+ * logs `wifi: connected ch=<n>` / `wifi: lost`. */
+esp_err_t gb_net_connect(const char *ssid, const char *pass, uint8_t *channel_out);
+
+/* The router's channel while connected, else 0. */
+uint8_t gb_net_channel(void);

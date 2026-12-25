@@ -2,7 +2,7 @@
 
 A camera-free doorway sensor. Two ESP32 boards sit on either side of a doorway and exchange Wi-Fi packets. A person walking through changes the radio channel between them; the receiving board reads the change from Wi-Fi Channel State Information (CSI), flashes an LED and, when armed, sends a phone notification.
 
-Written in C on ESP-IDF v5.4.1 as a learning project. Work in progress: node-a beacons at 100 Hz over ESP-NOW; node-b runs the crossing detector on the CSI and shows it on the LED. Arming and phone alerts come next.
+Written in C on ESP-IDF v5.4.1 as a learning project. Work in progress: node-a beacons at 100 Hz over ESP-NOW; node-b runs the crossing detector on the CSI and shows it on the LED. The BOOT button arms it (30 s exit delay); when armed, crossings, link loss and obstructions reach your phone through [ntfy](https://ntfy.sh).
 
 ## Layout
 
@@ -53,6 +53,7 @@ Test commands (typed into node-b's console, used by the rig; `CONFIG_GB_TEST_HOO
 |---|---|
 | `test raw on` / `test raw off` | also print `CSV,raw,<t_ms>,<seq>,<rssi>,<amp0>,...,<amp63>` per frame |
 | `test perturb <ms>` | reshape the measured CSI for `<ms>` the way a body does: a fake crossing that tests detector, LED and alerts, not the radio |
+| `test notify-fail on` / `off` | send notices to an unreachable address, to test the failure path |
 
 Replay a raw recording through the detector on the PC (for tuning `gb_params_default()`; the nightly rig run saves 10 min recordings as `raw-<date>.csv` in its `hil-results` artifact):
 
@@ -60,7 +61,21 @@ Replay a raw recording through the detector on the PC (for tuning `gb_params_def
 build/host/gb_replay raw-2026-12-26.csv        # optional 2nd argument: another threshold
 ```
 
-Wi-Fi and phone-alert settings stay out of git: copy `sdkconfig.defaults.local.example` to `sdkconfig.defaults.local` and fill it in.
+### Phone alerts
+
+Wi-Fi and phone-alert settings stay out of git: copy `sdkconfig.defaults.local.example` to `sdkconfig.defaults.local`, fill in a 2.4 GHz network and a long random ntfy topic, delete `build/node-b/sdkconfig` so the new defaults apply, rebuild and flash node-b. Install the ntfy app and subscribe to the same topic. With no SSID or topic, node-b runs LED-only.
+
+node-b joins the router and the beacon link follows the router's channel: node-a notices missing ACKs and searches channels 1-13 (`chan: <n>` in its log).
+
+| Notice | When |
+|---|---|
+| Sensor started | at boot, with the arming state |
+| Doorway crossing | armed only, at most one per 30 s |
+| Link lost / Link restored | node-a silent for 10 s; restored only follows a lost |
+| Obstruction / Obstruction cleared | something in the doorway for 30 s, armed or not |
+| Armed / Disarmed | button, after the exit delay |
+
+Press BOOT to arm: the LED blinks at 2 Hz for the 30 s exit delay, then blips every 2 s while armed. Press again to disarm. Arming survives a power cut.
 
 ## Host unit tests
 
@@ -73,7 +88,7 @@ ctest --test-dir build/host --output-on-failure
 
 ## Test rig (HIL)
 
-A Raspberry Pi with both boards on its USB ports runs `hil/` after every push: GitHub builds the firmware, then the Pi flashes both boards and checks their serial output. The Pi resets and controls the boards through the USB-serial lines, with no extra wiring.
+A Raspberry Pi with both boards on its USB ports runs `hil/` after every push: GitHub builds the firmware, then the Pi flashes both boards and checks their serial output. node-b's Wi-Fi and ntfy settings come from the Pi (`/etc/ghost-beam-hil.env`), are written to node-b's NVS at flash time and masked in uploaded logs; notices go to the Pi's own ntfy server. The Pi resets and controls the boards through the USB-serial lines, with no extra wiring.
 
 | Pi USB port | Device name | Role |
 |---|---|---|

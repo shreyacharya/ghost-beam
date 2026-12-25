@@ -69,3 +69,18 @@ void gb_policy_started(bool armed, gb_notice_t *out)
 {
     notice(out, "Sensor started", armed ? "armed" : "disarmed", 3);
 }
+
+bool gb_ntfy_url(char *buf, size_t cap, const char *server, const char *topic)
+{
+    if (cap == 0) return false;
+    buf[0] = '\0';
+    size_t n = strlen(server);
+    if (n == 0 || topic[0] == '\0') return false;
+    const bool slash = server[n - 1] == '/';
+    const int len = snprintf(buf, cap, "%s%s%s", server, slash ? "" : "/", topic);
+    if (len < 0 || (size_t)len >= cap) {
+        buf[0] = '\0';
+        return false;
+    }
+    return true;
+}

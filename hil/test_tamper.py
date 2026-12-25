@@ -16,8 +16,7 @@ def boot_b(node_b) -> bool:
     """Reset node-b; returns the stored arming state it reports."""
     node_b.reset()
     m = node_b.expect(r"boot: armed=([01])", timeout=5)
-    node_b.expect(r"test: hooks on", timeout=5)
-    node_b.read_for(0.8)  # the firmware ignores the button for the first 1 s after boot
+    node_b.expect(r"node-b ready", timeout=25)  # after Wi-Fi; the button is polled from here on
     return m.group(1) == "1"
 
 

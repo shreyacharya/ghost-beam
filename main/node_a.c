@@ -1,4 +1,4 @@
-/* node-a: sends a beacon to node-b every 10 ms over ESP-NOW. */
+/* node-a: sends a beacon to node-b every 10 ms over ESP-NOW, on whatever channel node-b is on. */
 #include <stdatomic.h>
 
 #include "esp_log.h"
@@ -7,6 +7,7 @@
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "gb/gb_chan.h"
 #include "gb/gb_frame.h"
 #include "gb_radio.h"
 #include "nodes.h"
@@ -14,6 +15,7 @@
 
 static const char *TAG = "gb";
 static atomic_uint s_fail;
+static atomic_int s_result; /* last send: 0 none yet, 1 ACKed, 2 no ACK */
 
 static void on_sent(const uint8_t *mac, esp_now_send_status_t status)
 {
@@ -21,6 +23,7 @@ static void on_sent(const uint8_t *mac, esp_now_send_status_t status)
     if (status != ESP_NOW_SEND_SUCCESS) {
         atomic_fetch_add(&s_fail, 1);
     }
+    atomic_store(&s_result, status == ESP_NOW_SEND_SUCCESS ? 1 : 2);
 }
 
 void node_a_run(void)
@@ -35,6 +38,8 @@ void node_a_run(void)
     ESP_ERROR_CHECK(esp_now_set_peer_rate_config(mac_b, &rate));
     ESP_ERROR_CHECK(esp_now_register_send_cb(on_sent));
 
+    gb_chan_t chan;
+    gb_chan_init(&chan, CONFIG_GB_CHANNEL);
     gb_beacon_t b = {0};
     uint8_t frame[GB_BEACON_LEN];
     unsigned sent = 0;
@@ -42,12 +47,23 @@ void node_a_run(void)
     TickType_t wake = xTaskGetTickCount();
     for (;;) {
         vTaskDelayUntil(&wake, pdMS_TO_TICKS(10));
+        const int result = atomic_exchange(&s_result, 0);
+        if (result != 0) { /* follow node-b: it moves to its router's channel */
+            const uint8_t was = chan.channel;
+            const bool was_searching = chan.searching;
+            bool found;
+            const uint8_t ch = gb_chan_on_result(&chan, result == 1, &found);
+            if (chan.searching && !was_searching) ESP_LOGW(TAG, "chan: no ACKs on %u, searching", was);
+            if (found) ESP_LOGI(TAG, "chan: %u", ch);
+            if (ch != was) esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
+        }
         b.uptime_ms = (uint32_t)(esp_timer_get_time() / 1000);
         gb_beacon_encode(&b, frame);
         if (esp_now_send(mac_b, frame, sizeof frame) == ESP_OK) {
             sent++;
         } else {
             atomic_fetch_add(&s_fail, 1);
+            atomic_store(&s_result, 2);
         }
         b.seq++;
         if (b.seq % 100 == 0) {

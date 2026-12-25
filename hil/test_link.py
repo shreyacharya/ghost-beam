@@ -14,6 +14,7 @@ def test_link_rate_loss_and_csi(node_a, node_b, record_property):
     node_b.expect(r"test: hooks on", timeout=5)
     node_b.send("test raw on")            # raw CSI lines are off by default since Task 6
     node_b.expect(r"test: raw on", timeout=2)
+    node_b.expect(r"node-b ready", timeout=25)  # link windows start after Wi-Fi
     out_b = node_b.read_for(32)          # six 5 s windows plus margin
     out_a = node_a.read_for(0.5)         # A's tx lines buffered meanwhile
 

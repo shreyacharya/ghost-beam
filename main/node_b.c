@@ -9,13 +9,17 @@
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "button.h"
+#include "config.h"
 #include "gb/gb_arming.h"
 #include "gb/gb_csi.h"
 #include "gb/gb_csvline.h"
 #include "gb/gb_detector.h"
+#include "gb/gb_policy.h"
 #include "gb/gb_frame.h"
 #include "gb_radio.h"
+#include "net.h"
 #include "nodes.h"
+#include "notify.h"
 #include "store.h"
 #include "test_hooks.h"
 #include "sdkconfig.h"
@@ -87,6 +91,17 @@ void node_b_run(void)
     gb_button_init(CONFIG_GB_BUTTON_GPIO);
     gb_hooks_start();
 
+    static gb_cfg_t cfg;
+    gb_cfg_load(&cfg);
+    uint8_t channel = CONFIG_GB_CHANNEL;
+    if (cfg.ssid[0] != '\0' && cfg.topic[0] != '\0') {
+        (void)gb_net_connect(cfg.ssid, cfg.pass, &channel); /* keeps retrying if it times out */
+        gb_notify_start(cfg.server, cfg.topic);
+    } else {
+        ESP_LOGI(TAG, "wifi: off, LED only (no SSID or topic), ch=%d", CONFIG_GB_CHANNEL);
+    }
+    memset(&cfg, 0, sizeof cfg); /* the password is not needed any more */
+
     static gb_det_t det;
     static gb_raw_csi_t f;
     static float amp[GB_MAX_SC];
@@ -94,6 +109,13 @@ void node_b_run(void)
     static char line[96];
     const gb_params_t params = gb_params_default();
     gb_det_init(&det, &params);
+    static gb_policy_t policy;
+    static gb_notice_t notice;
+    gb_policy_init(&policy);
+    gb_policy_started(gb_arm_is_armed(&arm), &notice);
+    gb_notify_send(&notice);
+    uint8_t last_channel = gb_net_channel();
+    ESP_LOGI(TAG, "node-b ready");
     unsigned frames = 0;
     uint32_t drops_seen = 0;
     int64_t window_start = esp_timer_get_time();
@@ -119,19 +141,29 @@ void node_b_run(void)
         const int64_t now = esp_timer_get_time();
         const gb_event_t tick_ev = gb_det_tick(&det, (uint64_t)(now / 1000));
         if (tick_ev != GB_EV_NONE) ev = tick_ev;
+        const uint64_t now_ms = (uint64_t)(now / 1000);
         if (ev != GB_EV_NONE) {
             ESP_LOGI(TAG, "event: %s", gb_event_name(ev));
             if (ev == GB_EV_CROSSING) gb_led_flash_crossing();
+            if (gb_policy_on_event(&policy, ev, now_ms, gb_arm_is_armed(&arm), &notice)) gb_notify_send(&notice);
+        }
+        if (gb_policy_tick(&policy, now_ms, &notice)) gb_notify_send(&notice);
+        const uint8_t ch = gb_net_channel();
+        if (ch != 0 && ch != last_channel) { /* the router moved us: the old baseline is void */
+            ESP_LOGI(TAG, "chan: %u, recalibrating", ch);
+            gb_det_recalibrate(&det);
+            last_channel = ch;
         }
         gb_arm_event_t aev = GB_ARM_EV_NONE;
-        if (gb_button_pressed((uint64_t)(now / 1000))) {
-            aev = gb_arm_toggle(&arm, (uint64_t)(now / 1000));
+        if (gb_button_pressed(now_ms)) {
+            aev = gb_arm_toggle(&arm, now_ms);
             gb_store_set_armed(gb_arm_persisted(&arm));
         } else {
-            aev = gb_arm_tick(&arm, (uint64_t)(now / 1000));
+            aev = gb_arm_tick(&arm, now_ms);
         }
         if (aev != GB_ARM_EV_NONE) {
             ESP_LOGI(TAG, "arm: %s", gb_arm_event_name(aev));
+            if (gb_policy_on_arm(&policy, aev, &notice)) gb_notify_send(&notice);
         }
         gb_led_set_base(led_for(gb_det_state(&det), gb_arm_state(&arm)));
         if (now - window_start >= 5000000) {

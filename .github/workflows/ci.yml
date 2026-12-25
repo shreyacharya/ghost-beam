@@ -79,11 +79,11 @@ jobs:
           PY
           done
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: fw-node-a
           path: fw/fw-node-a
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: fw-node-b
           path: fw/fw-node-b

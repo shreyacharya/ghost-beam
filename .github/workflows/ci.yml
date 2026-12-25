@@ -4,6 +4,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "30 20 * * *"   # 02:00 IST, office empty: nightly build of dev + long rig tests
 
 permissions:
   contents: read
@@ -69,3 +71,5 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/hil.yml
+    with:
+      marker: ${{ github.event_name == 'schedule' && 'slow' || 'not slow' }}

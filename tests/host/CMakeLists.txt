@@ -33,3 +33,16 @@ add_unity_test(test_detector SOURCES ${GB_DET_SRCS} INCLUDES ${GB_CORE}/include)
 add_unity_test(test_arming SOURCES ${GB_CORE}/src/gb_arming.c INCLUDES ${GB_CORE}/include)
 add_unity_test(test_policy SOURCES ${GB_CORE}/src/gb_policy.c INCLUDES ${GB_CORE}/include)
 add_unity_test(test_csvline SOURCES ${GB_CORE}/src/gb_csvline.c ${GB_DET_SRCS} INCLUDES ${GB_CORE}/include)
+
+# Replay a recorded CSV,raw file through the detector (tools/replay); smoke-tested on a synthetic file.
+add_executable(gb_replay ${CMAKE_CURRENT_LIST_DIR}/../../tools/replay/replay.c ${GB_CORE}/src/gb_csvline.c ${GB_DET_SRCS})
+target_include_directories(gb_replay PRIVATE ${GB_CORE}/include)
+target_link_libraries(gb_replay PRIVATE m)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(SYNTH ${CMAKE_CURRENT_BINARY_DIR}/raw-synthetic.csv)
+add_test(NAME replay_make_synthetic
+    COMMAND Python3::Interpreter ${CMAKE_CURRENT_LIST_DIR}/../../tools/replay/make_synthetic.py ${SYNTH})
+set_tests_properties(replay_make_synthetic PROPERTIES FIXTURES_SETUP synthetic)
+add_test(NAME replay_synthetic COMMAND gb_replay ${SYNTH})
+set_tests_properties(replay_synthetic PROPERTIES FIXTURES_REQUIRED synthetic
+    PASS_REGULAR_EXPRESSION "calibrations=1 crossings=1 obstructions=0")

@@ -25,6 +25,13 @@ menu "ghost-beam"
         int "Arm/disarm button GPIO (active low)"
         default 0
 
+    config GB_TEST_HOOKS
+        bool "Console test commands (test perturb / test raw) on node-b"
+        default y
+        help
+            Lets the HIL rig fake a crossing and switch raw CSI output over USB. Anyone
+            with USB access can reflash the board anyway, so this opens nothing new.
+
     config GB_WIFI_SSID
         string "Wi-Fi SSID (node-b, for phone alerts)"
         default ""

@@ -103,6 +103,11 @@ class Board:
         self.cursor = len(self.text)
         return self.text[start:]
 
+    def send(self, line: str) -> None:
+        """Type a console line into the board (test hooks, e.g. `test perturb 600`)."""
+        self.ser.write((line + "\n").encode())
+        self.ser.flush()
+
     def close(self) -> None:
         self.ser.close()
         self.log.close()

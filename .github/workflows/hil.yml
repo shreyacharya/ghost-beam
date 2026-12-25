@@ -18,6 +18,9 @@ on:
       flash:
         type: boolean
         default: true
+      marker:
+        type: string
+        default: "not slow"
   workflow_dispatch:
     inputs:
       branch:
@@ -36,6 +39,11 @@ on:
         description: "Flash the boards first (off = test what is on them)"
         type: boolean
         default: true
+      marker:
+        description: "Which tests: quick ones, or the long ones (1 h idle + 10 min CSI recording)"
+        type: choice
+        options: ["not slow", "slow"]
+        default: "not slow"
 
 permissions:
   contents: read
@@ -48,13 +56,14 @@ jobs:
     concurrency:
       group: hil
       cancel-in-progress: false
-    timeout-minutes: ${{ inputs.repeat > 1 && 60 || 20 }}
+    timeout-minutes: ${{ inputs.marker == 'slow' && 120 || inputs.repeat > 1 && 60 || 20 }}
     env:
       # Inputs reach the scripts only through these variables.
       IN_BRANCH: ${{ inputs.branch }}
       IN_TESTS: ${{ inputs.tests }}
       IN_REPEAT: ${{ inputs.repeat }}
       IN_FLASH: ${{ inputs.flash }}
+      IN_MARKER: ${{ inputs.marker }}
     steps:
       - name: Find firmware
         id: fw
@@ -108,7 +117,8 @@ jobs:
           if [ "$IN_REPEAT" -lt 1 ] || [ "$IN_REPEAT" -gt 20 ]; then
             echo "::error::repeat must be 1-20 (got $IN_REPEAT)"; exit 1
           fi
-          args=(hil/ -m "not slow" --fw fw --results hil-results)
+          case "$IN_MARKER" in "not slow"|slow) ;; *) echo "::error::marker must be 'not slow' or 'slow'"; exit 1 ;; esac
+          args=(hil/ -m "$IN_MARKER" --fw fw --results hil-results)
           if [ -n "$IN_TESTS" ]; then args+=(-k "$IN_TESTS"); fi
           passed=0
           for i in $(seq 1 "$IN_REPEAT"); do
@@ -127,7 +137,7 @@ jobs:
             echo "| | |"
             echo "|---|---|"
             echo "| Firmware | [run $FW_RUN]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$FW_RUN), commit \`${FW_SHA:0:7}\` |"
-            echo "| Tests | \`${IN_TESTS:-all}\` |"
+            echo "| Tests | \`${IN_TESTS:-all}\`, \`-m $IN_MARKER\` |"
             echo "| Flash | $IN_FLASH |"
           } >> "$GITHUB_STEP_SUMMARY"
           [ "$passed" -eq "$IN_REPEAT" ]
